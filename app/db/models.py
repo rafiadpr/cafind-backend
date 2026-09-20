@@ -1,0 +1,120 @@
+"""
+Cafind Backend — SQLAlchemy ORM Models
+========================================
+Three tables:
+
+  cafes              — One row per unique physical cafe location.
+  reviews            — One row per scraped Google Maps review.
+  aspect_sentiments  — IndoBERT ABSA output: one row per (review × aspect).
+
+Design decisions:
+  • UUIDs as primary keys (gen_random_uuid()) for all tables — avoids
+    integer ID collisions when ingesting from multiple scraper runs.
+  • `place_id` on Cafe enables idempotent upserts from the scraper
+    (Google Maps place_id is a stable, unique identifier per location).
+  • `is_processed` flag on Review enables the ML pipeline to efficiently
+    find reviews that still need ABSA inference without a full table scan.
+  • `cafe_id` is denormalized onto AspectSentiment for fast per-cafe
+    queries (avoids an extra JOIN through reviews when computing ABSA summaries).
+  • PostgreSQL ARRAY(String) for `categories` — clean and queryable.
+  • Native PostgreSQL ENUMs for `aspect` and `sentiment` — enforced at
+    the DB level, not just at the application layer.
+"""
+
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.database import Base
+
+
+# ─── Enumerations ─────────────────────────────────────────────────────────────
+
+class AspectEnum(str, enum.Enum):
+    """The ABSA aspects targeted for cafe analysis."""
+    taste         = "taste"
+    price         = "price"
+    service       = "service"
+    ambience      = "ambience"
+    wifi          = "wifi"
+    facility      = "facility"
+    food_beverage = "food_beverage"
+
+
+class SentimentEnum(str, enum.Enum):
+    """Sentiment polarity labels produced by IndoBERT."""
+    positive = "positive"
+    neutral  = "neutral"
+    negative = "negative"
+
+
+# ─── Models ───────────────────────────────────────────────────────────────────
+
+class Cafe(Base):
+    """
+    Represents a single cafe location.
+    Sourced from the Playwright scraper via POST /api/admin/insert_reviews.
+    """
+    __tablename__ = "cafes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    # Google Maps stable place identifier — used for idempotent scraper upserts.
+    place_id: Mapped[str | None] = mapped_column(
+        String(255), unique=True, nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    address: Mapped[str] = mapped_column(Text, nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    rating: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    review_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # PostgreSQL native array — queryable with @> operator (contains).
+    categories: Mapped[list[str]] = mapped_column(
+        ARRAY(String), nullable=False, server_default="{}"
+    )
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    price_range: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    price_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    opening_hours: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    # ── Relationships ──
+    reviews: Mapped[list["Review"]] = relationship(
+        "Review", back_populates="cafe", cascade="all, delete-orphan", lazy="noload"
+    )
+    aspect_sentiments: Mapped[list["AspectSentiment"]] = relationship(
+        "AspectSentiment", back_populates="cafe", cascade="all, delete-orphan", lazy="noload"
+    )
+
+    def __repr__(self) -> str:
+        return f"<Cafe id={self.id} name={self.name!r}>"
+
