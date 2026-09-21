@@ -53,3 +53,33 @@ async def create_cafe(
     return RedirectResponse(url="/admin/cafes", status_code=303)
 
 
+@router.post("/cafes/{cafe_id}/edit")
+async def edit_cafe(
+    cafe_id: uuid.UUID,
+    name: str = Form(...),
+    address: str = Form(...),
+    latitude: float = Form(0.0),
+    longitude: float = Form(0.0),
+    db: AsyncSession = Depends(get_db)
+):
+    """Handle the 'Edit Cafe' form submission."""
+    cafe = await db.get(Cafe, cafe_id)
+    if cafe:
+        cafe.name = name
+        cafe.address = address
+        cafe.latitude = latitude
+        cafe.longitude = longitude
+        await db.commit()
+    return RedirectResponse(url="/admin/cafes", status_code=303)
+
+
+@router.post("/cafes/{cafe_id}/delete")
+async def delete_cafe(cafe_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Handle the 'Delete Cafe' button submission."""
+    cafe = await db.get(Cafe, cafe_id)
+    if cafe:
+        await db.delete(cafe)
+        await db.commit()
+    return RedirectResponse(url="/admin/cafes", status_code=303)
+
+# ==========================================
