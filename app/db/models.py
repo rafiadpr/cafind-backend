@@ -118,3 +118,63 @@ class Cafe(Base):
     def __repr__(self) -> str:
         return f"<Cafe id={self.id} name={self.name!r}>"
 
+
+class Review(Base):
+    """
+    A single Google Maps review scraped by Playwright.
+    `is_processed` is False until the IndoBERT ABSA pipeline has run on `text`.
+    """
+    __tablename__ = "reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    cafe_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("cafes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # `text` holds the cleaned/preprocessed version for ML.
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    # `raw_text` preserves the original scraped text for reprocessing.
+    raw_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rating: Mapped[float] = mapped_column(Float, nullable=False)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    # Scraped extras — useful for future ranking/sorting features.
+    likes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # ML pipeline status flag — set to True after ABSA inference runs.
+    is_processed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    # ── Relationships ──
+    cafe: Mapped["Cafe"] = relationship("Cafe", back_populates="reviews")
+    aspect_sentiments: Mapped[list["AspectSentiment"]] = relationship(
+        "AspectSentiment",
+        back_populates="review",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    # ── Indexes ──
+    __table_args__ = (
+        Index("ix_reviews_cafe_id", "cafe_id"),
+        Index("ix_reviews_is_processed", "is_processed"),  # Fast ML pipeline queries
+    )
+
+    def __repr__(self) -> str:
+        return f"<Review id={self.id} cafe_id={self.cafe_id} rating={self.rating}>"
+
+
+class AspectSentiment(Base):
+    """
+    IndoBERT ABSA output for a single aspect within a single review.
+
