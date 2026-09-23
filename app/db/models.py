@@ -178,3 +178,62 @@ class AspectSentiment(Base):
     """
     IndoBERT ABSA output for a single aspect within a single review.
 
+    One Review produces up to 5 rows here (one per aspect), but only
+    if the model detected that aspect in the text. Not all reviews mention
+    all five aspects.
+
+    `cafe_id` is denormalized here so that computing the per-cafe ABSA
+    summary (used by GET /api/v1/cafes and GET /api/v1/cafes/{id}) only
+    needs a simple GROUP BY cafe_id + aspect without joining through reviews.
+    """
+    __tablename__ = "aspect_sentiments"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    review_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("reviews.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # Denormalized for performance (avoids JOIN through reviews on cafe queries).
+    cafe_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("cafes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # One of the 5 core ABSA aspects.
+    aspect: Mapped[AspectEnum] = mapped_column(
+        Enum(AspectEnum, name="aspectenum"), nullable=False
+    )
+    # Dominant sentiment polarity for this aspect in this review.
+    sentiment: Mapped[SentimentEnum] = mapped_column(
+        Enum(SentimentEnum, name="sentimentenum"), nullable=False
+    )
+    # Model confidence score [0.0 – 1.0].
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+
+    # ── Relationships ──
+    review: Mapped["Review"] = relationship(
+        "Review", back_populates="aspect_sentiments"
+    )
+    cafe: Mapped["Cafe"] = relationship(
+        "Cafe", back_populates="aspect_sentiments"
+    )
+
+    # ── Indexes ──
+    __table_args__ = (
+        # Primary access pattern: all aspects for a given cafe
+        Index("ix_aspect_sentiments_cafe_id", "cafe_id"),
+        # Secondary: all sentiments for a given review (ML pipeline)
+        Index("ix_aspect_sentiments_review_id", "review_id"),
+        # Composite: fast per-cafe per-aspect aggregation
+        Index("ix_aspect_sentiments_cafe_aspect", "cafe_id", "aspect"),
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<AspectSentiment review={self.review_id} "
+            f"aspect={self.aspect.value} sentiment={self.sentiment.value} "
+            f"confidence={self.confidence:.2f}>"
+        )
