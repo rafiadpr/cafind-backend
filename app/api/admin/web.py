@@ -83,3 +83,38 @@ async def delete_cafe(cafe_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return RedirectResponse(url="/admin/cafes", status_code=303)
 
 # ==========================================
+# REVIEWS CRUD
+# ==========================================
+
+@router.get("/reviews", response_class=HTMLResponse)
+async def admin_reviews_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """Render the Reviews management page."""
+    # We need to load cafes to display cafe.name in the table, and for the add/edit dropdowns
+    rev_result = await db.execute(
+        select(Review).options(selectinload(Review.cafe)).order_by(Review.published_at.desc())
+    )
+    reviews = rev_result.scalars().all()
+    
+    # We also need a plain list of cafes for the Add/Edit forms
+    cafe_result = await db.execute(select(Cafe).order_by(Cafe.name))
+    cafes = cafe_result.scalars().all()
+    
+    return templates.TemplateResponse(
+        request=request, 
+        name="reviews.html", 
+        context={"reviews": reviews, "cafes": cafes}
+    )
+
+
+@router.post("/reviews/create")
+async def create_review(
+    cafe_id: uuid.UUID = Form(...),
+    author_name: str = Form(...),
+    rating: float = Form(...),
+    text: str = Form(...),
+    published_at: str = Form(...), # Comes as 'YYYY-MM-DD' from HTML input type="date"
+    db: AsyncSession = Depends(get_db)
+):
+    """Handle the 'Add New Review' form submission."""
+    pub_date = datetime.strptime(published_at, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    new_review = Review(
