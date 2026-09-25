@@ -118,3 +118,52 @@ async def create_review(
     """Handle the 'Add New Review' form submission."""
     pub_date = datetime.strptime(published_at, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     new_review = Review(
+        id=uuid.uuid4(),
+        cafe_id=cafe_id,
+        author_name=author_name,
+        rating=rating,
+        text=text,
+        raw_text=text,
+        published_at=pub_date,
+        likes=0,
+        is_processed=False
+    )
+    db.add(new_review)
+    await db.commit()
+    return RedirectResponse(url="/admin/reviews", status_code=303)
+
+
+@router.post("/reviews/{review_id}/edit")
+async def edit_review(
+    review_id: uuid.UUID,
+    cafe_id: uuid.UUID = Form(...),
+    author_name: str = Form(...),
+    rating: float = Form(...),
+    text: str = Form(...),
+    published_at: str = Form(...),
+    db: AsyncSession = Depends(get_db)
+):
+    """Handle the 'Edit Review' form submission."""
+    review = await db.get(Review, review_id)
+    if review:
+        pub_date = datetime.strptime(published_at, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        review.cafe_id = cafe_id
+        review.author_name = author_name
+        review.rating = rating
+        review.text = text
+        review.published_at = pub_date
+        # If the text changed, we might want to flag it for re-processing in ML
+        if review.text != review.raw_text:
+            review.is_processed = False
+        await db.commit()
+    return RedirectResponse(url="/admin/reviews", status_code=303)
+
+
+@router.post("/reviews/{review_id}/delete")
+async def delete_review(review_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Handle the 'Delete Review' button submission."""
+    review = await db.get(Review, review_id)
+    if review:
+        await db.delete(review)
+        await db.commit()
+    return RedirectResponse(url="/admin/reviews", status_code=303)
