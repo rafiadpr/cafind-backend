@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Reviews Management</h2>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addReviewModal">
+        <i class="bi bi-plus-lg"></i> Add New Review
+    </button>
+</div>
+
+<!-- Reviews Data Table -->
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Cafe</th>
+                    <th>Author</th>
+                    <th>Rating</th>
+                    <th style="max-width: 300px;">Review Text</th>
+                    <th>Date</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for review in reviews %}
+                <tr>
+                    <td><small class="fw-bold">{{ review.cafe.name }}</small></td>
+                    <td>{{ review.author_name }}</td>
+                    <td>{{ review.rating }} </td>
+                    <td class="text-truncate" style="max-width: 300px;" title="{{ review.text }}">
+                        <small>{{ review.text }}</small>
+                    </td>
+                    <td><small class="text-muted">{{ review.published_at.strftime('%Y-%m-%d') }}</small></td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editReviewModal{{ review.id }}">Edit</button>
+                        
+                        <form action="/admin/reviews/{{ review.id }}/delete" method="POST" class="d-inline" onsubmit="return confirm('Delete review by {{ review.author_name }}?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+
+                <!-- Edit Review Modal -->
+                <div class="modal fade" id="editReviewModal{{ review.id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Edit Review</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <form action="/admin/reviews/{{ review.id }}/edit" method="POST">
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label text-start d-block">Cafe</label>
+                                        <select name="cafe_id" class="form-select" required>
+                                            {% for cafe in cafes %}
+                                            <option value="{{ cafe.id }}" {% if cafe.id == review.cafe_id %}selected{% endif %}>{{ cafe.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-8 mb-3">
+                                            <label class="form-label text-start d-block">Author Name</label>
+                                            <input type="text" name="author_name" class="form-control" value="{{ review.author_name }}" required>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <label class="form-label text-start d-block">Rating</label>
+                                            <input type="number" step="0.1" name="rating" class="form-control" value="{{ review.rating }}" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label text-start d-block">Review Text</label>
+                                        <textarea name="text" class="form-control" rows="4" required>{{ review.text }}</textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label text-start d-block">Published Date</label>
+                                        <input type="date" name="published_at" class="form-control" value="{{ review.published_at.strftime('%Y-%m-%d') }}" required>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">No reviews found in the database.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add Review Modal -->
+<div class="modal fade" id="addReviewModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New Review</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/admin/reviews/create" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Cafe</label>
+                        <select name="cafe_id" class="form-select" required>
+                            <option value="">Select Cafe...</option>
+                            {% for cafe in cafes %}
+                            <option value="{{ cafe.id }}">{{ cafe.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Author Name</label>
+                            <input type="text" name="author_name" class="form-control" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Rating</label>
+                            <input type="number" step="0.1" name="rating" class="form-control" value="5.0" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Review Text</label>
+                        <textarea name="text" class="form-control" rows="4" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Published Date</label>
+                        <input type="date" name="published_at" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Review</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
