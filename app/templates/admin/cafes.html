@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Cafes Management</h2>
+    <!-- Button triggers the Create Modal -->
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCafeModal">
+        <i class="bi bi-plus-lg"></i> Add New Cafe
+    </button>
+</div>
+
+<!-- Cafes Data Table -->
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Name</th>
+                    <th>Address</th>
+                    <th>Coordinates</th>
+                    <th>Rating</th>
+                    <th>Reviews</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cafe in cafes %}
+                <tr>
+                    <td class="fw-bold">{{ cafe.name }}</td>
+                    <td><small class="text-muted">{{ cafe.address }}</small></td>
+                    <td>{{ cafe.latitude }}, {{ cafe.longitude }}</td>
+                    <td>{{ cafe.rating }} </td>
+                    <td>{{ cafe.review_count }}</td>
+                    <td class="text-end">
+                        <!-- Edit Button triggers specific modal -->
+                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editCafeModal{{ cafe.id }}">Edit</button>
+                        
+                        <!-- Delete Form -->
+                        <form action="/admin/cafes/{{ cafe.id }}/delete" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete {{ cafe.name }}?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+
+                <!-- Edit Cafe Modal for this specific cafe -->
+                <div class="modal fade" id="editCafeModal{{ cafe.id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Edit Cafe</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <form action="/admin/cafes/{{ cafe.id }}/edit" method="POST">
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label text-start d-block">Cafe Name</label>
+                                        <input type="text" name="name" class="form-control" value="{{ cafe.name }}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label text-start d-block">Address</label>
+                                        <textarea name="address" class="form-control" rows="2" required>{{ cafe.address }}</textarea>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-6 mb-3">
+                                            <label class="form-label text-start d-block">Latitude</label>
+                                            <input type="number" step="any" name="latitude" class="form-control" value="{{ cafe.latitude }}">
+                                        </div>
+                                        <div class="col-md-6 mb-3">
+                                            <label class="form-label text-start d-block">Longitude</label>
+                                            <input type="number" step="any" name="longitude" class="form-control" value="{{ cafe.longitude }}">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">No cafes found in the database.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add Cafe Modal -->
+<div class="modal fade" id="addCafeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New Cafe</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/admin/cafes/create" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Cafe Name</label>
+                        <input type="text" name="name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Address</label>
+                        <textarea name="address" class="form-control" rows="2" required></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Latitude</label>
+                            <input type="number" step="any" name="latitude" class="form-control" value="0.0">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Longitude</label>
+                            <input type="number" step="any" name="longitude" class="form-control" value="0.0">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Cafe</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
