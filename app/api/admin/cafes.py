@@ -48,3 +48,25 @@ async def list_admin_cafes(
 async def update_cafe(
     cafe_id: uuid.UUID,
     payload: CafeUpdateSchema,
+    db: AsyncSession = Depends(get_db),
+) -> CafeListItemSchema:
+    """
+    Partially update a cafe's attributes (e.g., price_range, opening_hours, etc.).
+    """
+    cafe = (
+        await db.execute(select(Cafe).where(Cafe.id == cafe_id))
+    ).scalar_one_or_none()
+
+    if cafe is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Cafe '{cafe_id}' not found.",
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(cafe, field, value)
+
+    await db.commit()
+    await db.refresh(cafe)
+    return cafe
