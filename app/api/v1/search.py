@@ -1,3 +1,4 @@
+from app.api.search_input import SearchInput
 """
 POST /api/v1/search — Semantic search (SBERT stub → real in Phase 5)
 
@@ -16,9 +17,8 @@ from app.services import cafe_service
 router = APIRouter(prefix="/search", tags=["Search"])
 
 
-class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=1, max_length=500)
-    limit: int = Field(default=15, ge=1, le=50)
+class SearchRequest(SearchInput):
+    pass
 
 
 @router.post("", response_model=SearchResponse)
