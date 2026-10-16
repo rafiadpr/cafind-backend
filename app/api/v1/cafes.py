@@ -1,3 +1,5 @@
+from typing import Annotated
+from app.api.query_options import CafeQuery
 """
 GET  /api/v1/cafes           — Paginated cafe list
 GET  /api/v1/cafes/{cafe_id} — Single cafe detail
@@ -22,18 +24,12 @@ router = APIRouter(prefix="/cafes", tags=["Cafes"])
 
 @router.get("", response_model=CafeListResponse)
 async def list_cafes(
-    page: int = Query(default=1, ge=1, description="Page number (1-indexed)"),
-    limit: int = Query(default=20, ge=1, le=100, description="Items per page"),
-    shuffle: bool = Query(default=False, description="Randomize cafe order on refresh"),
-    sort_by: str | None = Query(default=None, description="Sorting mode ('random', 'rating', etc.)"),
+    params: Annotated[CafeQuery, Query()],
     db: AsyncSession = Depends(get_db),
 ) -> CafeListResponse:
-    """
-    Returns a lightweight paginated list of cafes sorted by rating (desc) or randomized if shuffle=True.
-    Excludes the full reviews relationship to keep payload minimal and prevent timeouts.
-    """
-    is_shuffled = shuffle or (sort_by == "random")
-    return await cafe_service.get_cafes(db, page=page, limit=limit, shuffle=is_shuffled)
+    return await cafe_service.get_cafes(
+        db, page=params.page, limit=params.limit, shuffle=params.random_order
+    )
 
 
 @router.get("/{cafe_id}", response_model=CafeDetailSchema)
@@ -51,8 +47,8 @@ async def get_cafe(
             detail=f"Cafe '{cafe_id}' not found.",
         )
     return cafe
- 
- 
+
+
 @router.post("/search-vibe", response_model=VibeSearchResponse)
 async def search_vibe(
     body: VibeSearchRequest,
