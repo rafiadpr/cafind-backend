@@ -1,3 +1,5 @@
+from pydantic import field_validator
+from app.schemas.normalizers import clean_optional_image
 """
 Cafind Backend — Cafe Pydantic Schemas
 ========================================
@@ -67,6 +69,11 @@ class CafeListItemSchema(BaseModel):
     absa: list[AspectSentimentSchema] = []
 
     model_config = ConfigDict(from_attributes=True, use_enum_values=True, populate_by_name=True)
+
+    @field_validator('image_url', mode='before')
+    @classmethod
+    def normalize_image_url(cls, value):
+        return clean_optional_image(value)
 
 # Backward-compatible alias for existing code
 CafeSchema = CafeListItemSchema
