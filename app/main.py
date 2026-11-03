@@ -13,10 +13,13 @@ All routes registered here. Prefixes match Flutter's ApiEndpoints constants:
   /api/admin/insert_reviews → POST /api/admin/insert_reviews  (X-API-Key protected)
 """
 
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import cafes as admin_cafes, ingest as admin_ingest, web as admin_web
+from app.api.admin import ml as admin_ml
 from app.api.v1 import cafes, recommend, reviews, search
 from app.config import get_settings
 
@@ -52,6 +55,7 @@ app.include_router(recommend.router, prefix="/api/v1")
 app.include_router(admin_ingest.router, prefix="/api/admin")
 app.include_router(admin_cafes.router,  prefix="/api/admin")
 app.include_router(admin_web.router)
+app.include_router(admin_ml.router)
 
 
 # ── System endpoints ──────────────────────────────────────────────────────────
@@ -60,3 +64,11 @@ app.include_router(admin_web.router)
 async def health_check():
     """Liveness probe — returns 200 if the server is running."""
     return {"status": "ok", "env": settings.APP_ENV}
+
+app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def admin_home():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/admin")
