@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">FROM REVIEWS TO INSIGHTS</p>
+    <h1>Machine Learning<span class="sage">.</span></h1>
+    <p>Analisis sentimen ulasan dan bangun indeks rekomendasi kafe.</p>
+  </div><a href="/admin/ml" class="button secondary">Perbarui ringkasan ↻</a>
+</div>
+<section class="stats" aria-label="Kesiapan data ML">
+  <article class="stat">
+    <div class="stat-label">Total ulasan <span>☷</span></div><strong>{{ total_reviews }}</strong><small>Ringkasan saat
+      halaman dibuka</small>
+  </article>
+  <article class="stat">
+    <div class="stat-label">Menunggu analisis <span>◷</span></div><strong>{{ pending_reviews }}</strong><small>Ulasan
+      yang akan diproses ABSA</small>
+  </article>
+  <article class="stat">
+    <div class="stat-label">Sudah diproses <span>✧</span></div><strong>{{ processed_reviews }}</strong><small>Ulasan
+      dengan hasil analisis</small>
+  </article>
+  <article class="stat">
+    <div class="stat-label">Direktori kafe <span>☕</span></div><strong>{{ total_cafes }}</strong><small>Sumber dokumen
+      indeks SBERT</small>
+  </article>
+</section>
+<div class="ml-grid">
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Jalankan pipeline</h2>
+        <p>ABSA → dokumen kafe → SBERT → verifikasi pencarian.</p>
+      </div>
+    </div>
+    <form class="ml-form" id="ml-form" action="/admin/ml/start" method="post">
+      <label>Batch size<input name="batch_size" type="number" min="1" max="1000" value="100" required><small>Ambang
+          jumlah hasil aspek per commit, bukan batas total ulasan.</small></label>
+      <label>Query verifikasi<textarea name="query" rows="3" maxlength="512"
+          required>tempat nongkrong estetik kopi enak colokan banyak</textarea><small>Digunakan untuk mencoba hasil
+          indeks setelah proses selesai.</small></label>
+      <div class="ml-note">Proses menganalisis ulasan yang belum diproses, menyimpan sentimen ke database, dan membangun
+        ulang indeks SBERT bersama. Model dapat diunduh pada penggunaan pertama.</div>
+      {% if not script_exists %}<p class="ml-error">Script ML tidak ditemukan di folder machine_learning/scripts.</p>
+      {% endif %}
+      <button class="button" type="submit" id="ml-start" {{ 'disabled' if demo or not script_exists or job.busy }}>▶
+        Jalankan ABSA & SBERT</button>
+      <p class="ml-message" id="ml-message" role="status" aria-live="polite">{% if demo %}Mode demo: eksekusi
+        dinonaktifkan.{% endif %}</p>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Status proses</h2>
+        <p>Proses tetap berjalan saat Anda berpindah halaman.</p>
+      </div><span class="badge" id="ml-status">Memuat…</span>
+    </div>
+    <div class="ml-status-body">
+      <dl class="job-details">
+        <div>
+          <dt>Mulai</dt>
+          <dd id="ml-started">—</dd>
+        </div>
+        <div>
+          <dt>Selesai</dt>
+          <dd id="ml-finished">—</dd>
+        </div>
+        <div>
+          <dt>Durasi</dt>
+          <dd id="ml-duration">—</dd>
+        </div>
+        <div>
+          <dt>Exit code</dt>
+          <dd id="ml-exit">—</dd>
+        </div>
+      </dl>
+      <ol class="ml-stages" aria-label="Tahap pipeline">
+        <li data-stage="1"><span>01</span>
+          <div><strong>Analisis sentimen ABSA</strong><small>Ulasan baru → sentimen per aspek</small></div>
+        </li>
+        <li data-stage="2"><span>02</span>
+          <div><strong>Agregasi dokumen kafe</strong><small>Gabungkan detail, ulasan, dan profil aspek</small></div>
+        </li>
+        <li data-stage="3"><span>03</span>
+          <div><strong>Bangun indeks SBERT</strong><small>Embedding dan penyimpanan indeks</small></div>
+        </li>
+        <li data-stage="4"><span>04</span>
+          <div><strong>Verifikasi pencarian</strong><small>Uji query dan peringkat rekomendasi</small></div>
+        </li>
+      </ol>
+      <p class="muted">Tahap mengikuti log script; waktu tiap tahap dapat berbeda.</p>
+    </div>
+  </section>
+</div>
+<section class="panel latest">
+  <div class="panel-heading">
+    <div>
+      <h2>Indeks rekomendasi</h2>
+      <p>Berkas bersama di machine_learning/data/processed. Waktu berkas tidak menjamin seluruh pipeline berhasil; lihat
+        status proses.</p>
+    </div>
+  </div>
+  <div id="ml-artifacts" class="artifact-grid"></div>
+</section>
+<section class="panel latest">
+  <div class="panel-heading">
+    <div>
+      <h2>Log proses terbaru</h2>
+      <p>Otomatis diperbarui setiap 3 detik saat proses aktif. Menampilkan maksimal 64 KB terakhir.</p>
+    </div><button type="button" class="button compact secondary" id="ml-refresh">Perbarui log ↻</button>
+  </div>
+  <pre class="ml-log" id="ml-log" tabindex="0" aria-label="Log proses ML">Belum ada proses yang dijalankan.</pre>
+</section>
+<script type="application/json" id="ml-initial">
+{{ {'job': job, 'artifacts': artifacts, 'demo': demo|default(false), 'script_exists': script_exists}|tojson }}</script>
+<script src="/static/ml.js" defer></script>
+{% endblock %}
