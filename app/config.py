@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # ── Application ───────────────────────────────────────────────────────────
     APP_ENV: str = "development"
     PORT: int = 8000
+    # Optional interpreter with machine_learning/requirements.txt installed.
+    ML_PYTHON: Optional[str] = None
 
     # ── CORS ──────────────────────────────────────────────────────────────────
     # Accepts "*" (wildcard) or a comma-separated list of origins.

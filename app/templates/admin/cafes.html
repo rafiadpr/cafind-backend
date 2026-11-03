@@ -1,130 +1,76 @@
-{% extends "base.html" %}
-
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2>Cafes Management</h2>
-    <!-- Button triggers the Create Modal -->
-    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCafeModal">
-        <i class="bi bi-plus-lg"></i> Add New Cafe
-    </button>
+{% extends 'base.html' %}{% from 'forms.html' import cafe_form %}{% block
+content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">THE COFFEE
+            DIRECTORY</p>
+        <h1>Data kafe<span class="sage">.</span></h1>
+        <p>Ruang
+            untuk semua tempat favorit dan penemuan baru.</p>
+    </div><button class="button" data-dialog="cafe-new" {{ 'disabled' if demo }}>＋ Tambah
+        kafe</button>
 </div>
-
-<!-- Cafes Data Table -->
-<div class="card shadow-sm">
-    <div class="card-body p-0">
-        <table class="table table-hover mb-0">
-            <thead class="table-light">
+<section class="panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Direktori kafe <span class="badge">{{ cafes|length }}</span></h2>
+            <p>Kelola
+                informasi kafe dalam satu tempat.</p>
+        </div>
+    </div>
+    <div class="toolbar"><label class="search"><span aria-hidden="true">⌕</span><input data-search
+                placeholder="Cari nama atau alamat kafe…" aria-label="Cari kafe"></label><span class="muted">Seluruh
+            kafe</span></div>
+    <div class="table-scroll">
+        <table>
+            <thead>
                 <tr>
-                    <th>Name</th>
-                    <th>Address</th>
-                    <th>Coordinates</th>
-                    <th>Rating</th>
-                    <th>Reviews</th>
-                    <th class="text-end">Actions</th>
+                    <th>NAMA
+                        KAFE</th>
+                    <th>KOORDINAT</th>
+                    <th>RATING</th>
+                    <th>ULASAN</th>
+                    <th class="align-right">AKSI</th>
                 </tr>
             </thead>
-            <tbody>
-                {% for cafe in cafes %}
-                <tr>
-                    <td class="fw-bold">{{ cafe.name }}</td>
-                    <td><small class="text-muted">{{ cafe.address }}</small></td>
-                    <td>{{ cafe.latitude }}, {{ cafe.longitude }}</td>
-                    <td>{{ cafe.rating }} </td>
-                    <td>{{ cafe.review_count }}</td>
-                    <td class="text-end">
-                        <!-- Edit Button triggers specific modal -->
-                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editCafeModal{{ cafe.id }}">Edit</button>
-                        
-                        <!-- Delete Form -->
-                        <form action="/admin/cafes/{{ cafe.id }}/delete" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete {{ cafe.name }}?');">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-
-                <!-- Edit Cafe Modal for this specific cafe -->
-                <div class="modal fade" id="editCafeModal{{ cafe.id }}" tabindex="-1">
-                    <div class="modal-dialog">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <h5 class="modal-title">Edit Cafe</h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                            </div>
-                            <form action="/admin/cafes/{{ cafe.id }}/edit" method="POST">
-                                <div class="modal-body">
-                                    <div class="mb-3">
-                                        <label class="form-label text-start d-block">Cafe Name</label>
-                                        <input type="text" name="name" class="form-control" value="{{ cafe.name }}" required>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label text-start d-block">Address</label>
-                                        <textarea name="address" class="form-control" rows="2" required>{{ cafe.address }}</textarea>
-                                    </div>
-                                    <div class="row">
-                                        <div class="col-md-6 mb-3">
-                                            <label class="form-label text-start d-block">Latitude</label>
-                                            <input type="number" step="any" name="latitude" class="form-control" value="{{ cafe.latitude }}">
-                                        </div>
-                                        <div class="col-md-6 mb-3">
-                                            <label class="form-label text-start d-block">Longitude</label>
-                                            <input type="number" step="any" name="longitude" class="form-control" value="{{ cafe.longitude }}">
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-primary">Save Changes</button>
-                                </div>
-                            </form>
+            <tbody>{% for
+                cafe in cafes %}<tr data-row>
+                    <td>
+                        <div class="identity"><span class="cafe-icon tone-{{ loop.index % 3 }}">{{
+                                cafe.name[:1] }}</span>
+                            <div><strong>{{ cafe.name
+                                    }}</strong><small>{{ cafe.address
+                                    }}</small></div>
                         </div>
-                    </div>
-                </div>
-
-                {% else %}
-                <tr>
-                    <td colspan="6" class="text-center py-4 text-muted">No cafes found in the database.</td>
+                    </td>
+                    <td class="coordinates">{{ '%.5f'|format(cafe.latitude)
+                        }}<br>{{ '%.5f'|format(cafe.longitude) }}</td>
+                    <td><span class="rating">★ {{ '%.1f'|format(cafe.rating)
+                            }}</span></td>
+                    <td>{{ cafe.review_count
+                        }}</td>
+                    <td>
+                        <div class="row-actions"><button class="button compact secondary"
+                                data-dialog="cafe-{{ cafe.id }}" {{ 'disabled'
+                                if demo }}>Edit</button>
+                            <form action="/admin/cafes/{{ cafe.id }}/delete" method="post" data-delete><button
+                                    class="button compact delete" {{ 'disabled'
+                                    if demo
+                                    }}>Hapus</button></form>
+                        </div>
+                    </td>
+                </tr>{%
+                endfor %}<tr data-no-results hidden>
+                    <td colspan="5" class="empty">Tidak ada data yang
+                        cocok.</td>
                 </tr>
-                {% endfor %}
             </tbody>
         </table>
     </div>
-</div>
-
-<!-- Add Cafe Modal -->
-<div class="modal fade" id="addCafeModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Add New Cafe</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form action="/admin/cafes/create" method="POST">
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Cafe Name</label>
-                        <input type="text" name="name" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Address</label>
-                        <textarea name="address" class="form-control" rows="2" required></textarea>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Latitude</label>
-                            <input type="number" step="any" name="latitude" class="form-control" value="0.0">
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Longitude</label>
-                            <input type="number" step="any" name="longitude" class="form-control" value="0.0">
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Cafe</button>
-                </div>
-            </form>
-        </div>
+    <div class="table-footer"><span data-count></span>
+        <div class="pagination"><button class="icon-button" data-prev aria-label="Halaman sebelumnya">←</button><span
+                data-page></span><button class="icon-button" data-next aria-label="Halaman berikutnya">→</button></div>
     </div>
-</div>
-{% endblock %}
+</section>{{
+cafe_form(demo=demo) }}{% for cafe in cafes %}{{ cafe_form(cafe, demo) }}{%
+endfor %}{% endblock %}
