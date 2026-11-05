@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import cafes as admin_cafes, ingest as admin_ingest, web as admin_web
-from app.api.admin import ml as admin_ml
+from app.api.admin import ml as admin_ml, comparison as admin_comparison
 from app.api.v1 import cafes, recommend, reviews, search
 from app.config import get_settings
 
@@ -29,7 +29,7 @@ app = FastAPI(
     title="Cafind API",
     description=(
         "Smart cafe recommendation API for Malang, Indonesia. "
-        "Powered by IndoBERT ABSA and SBERT semantic search."
+        "Rule-based aspect sentiment analysis and pretrained SBERT semantic search."
     ),
     version="0.2.0",
     docs_url="/docs" if not settings.is_production else None,
@@ -56,6 +56,7 @@ app.include_router(admin_ingest.router, prefix="/api/admin")
 app.include_router(admin_cafes.router,  prefix="/api/admin")
 app.include_router(admin_web.router)
 app.include_router(admin_ml.router)
+app.include_router(admin_comparison.router)
 
 
 # ── System endpoints ──────────────────────────────────────────────────────────
@@ -63,7 +64,7 @@ app.include_router(admin_ml.router)
 @app.get("/health", tags=["System"])
 async def health_check():
     """Liveness probe — returns 200 if the server is running."""
-    return {"status": "ok", "env": settings.APP_ENV}
+    return {"status": "ok", "service": "cafind-api", "env": settings.APP_ENV}
 
 app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
 
