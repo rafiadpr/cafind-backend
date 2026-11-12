@@ -32,10 +32,10 @@ class IngestReviewPayload(BaseModel):
     rating: float = Field(..., ge=0.0, le=5.0)
     text: str = Field(..., min_length=1)
     published_at: str = Field(
-        ..., description="ISO 8601 date string from scraper, e.g. '2024-01-15'"
+        ..., description="ISO 8601 date or relative label from the scraper, e.g. '5 tahun lalu'"
     )
     likes: int = Field(default=0, ge=0)
-    scraped_at: str | None = None
+    scraped_at: str | None = Field(default=None, description="ISO 8601 capture time. Required for relative labels.")
 
     @field_validator("rating", mode="before")
     @classmethod
@@ -98,4 +98,5 @@ class IngestResponse(BaseModel):
     cafe_name: str
     reviews_inserted: int
     reviews_skipped: int  # Duplicates that already existed
+    reviews_invalid_date: int = 0
     message: str
