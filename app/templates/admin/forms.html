@@ -1,12 +1,11 @@
 {% macro cafe_form(cafe=none, demo=false) %}
-{% set key = cafe.id if cafe else 'new' %}<dialog id="cafe-{{ key }}">
+{% set key = cafe.id if cafe else 'new' %}<dialog id="cafe-{{ key }}" aria-labelledby="cafe-title-{{ key }}">
     <form action="/admin/cafes/{{ (cafe.id|string + '/edit') if cafe else 'create' }}" method="post">
         <div class="dialog-heading">
             <div>
-                <p class="eyebrow">DIREKTORI CAFIND</p>
-                <h2>{{ 'Edit kafe' if cafe else 'Tambah kafe baru' }}</h2>
-            </div><button type="button" class="icon-button" data-close aria-label="Tutup">×</button>
-        </div><label>Nama kafe<input name="name" maxlength="255" value="{{ cafe.name if cafe else '' }}"
+                <h2 id="cafe-title-{{ key }}">{{ 'Edit kafe' if cafe else 'Tambah kafe baru' }}</h2>
+            </div><button type="button" class="icon-button" data-close aria-label="Tutup">Tutup</button>
+        </div><p class="form-note">Semua kolom wajib diisi.</p><label>Nama kafe<input name="name" maxlength="255" value="{{ cafe.name if cafe else '' }}"
                 required></label><label>Alamat<textarea name="address" rows="3"
                 required>{{ cafe.address if cafe else '' }}</textarea></label>
         <div class="form-grid"><label>Latitude<input type="number" step="any" min="-90" max="90" name="latitude"
@@ -19,19 +18,18 @@
 </dialog>
 {% endmacro %}
 {% macro review_form(cafes, review=none, demo=false) %}
-{% set key = review.id if review else 'new' %}<dialog id="review-{{ key }}">
+{% set key = review.id if review else 'new' %}<dialog id="review-{{ key }}" aria-labelledby="review-title-{{ key }}">
     <form action="/admin/reviews/{{ (review.id|string + '/edit') if review else 'create' }}" method="post">
         <div class="dialog-heading">
             <div>
-                <p class="eyebrow">SUARA PELANGGAN</p>
-                <h2>{{ 'Edit ulasan' if review else 'Tambah ulasan' }}</h2>
-            </div><button type="button" class="icon-button" data-close aria-label="Tutup">×</button>
-        </div><label>Kafe<select name="cafe_id" required>
+                <h2 id="review-title-{{ key }}">{{ 'Edit ulasan' if review else 'Tambah ulasan' }}</h2>
+            </div><button type="button" class="icon-button" data-close aria-label="Tutup">Tutup</button>
+        </div><p class="form-note">Semua kolom wajib diisi.</p><label>Kafe<select name="cafe_id" required>
                 <option value="">Pilih kafe</option>{% for cafe in cafes %}<option value="{{ cafe.id }}"
                     {{ 'selected' if review and review.cafe_id == cafe.id }}>{{ cafe.name }}</option>{% endfor %}
             </select></label>
         <div class="form-grid"><label>Nama pelanggan<input name="author_name" maxlength="255"
-                    value="{{ review.author_name if review else '' }}" required></label><label>Rating (1–5)<input
+                    value="{{ review.author_name if review else '' }}" required></label><label>Rating (1 sampai 5)<input
                     type="number" name="rating" min="1" max="5" step="0.1" value="{{ review.rating if review else 5 }}"
                     required></label></div><label>Ulasan<textarea name="text" rows="4"
                 required>{{ review.text if review else '' }}</textarea></label><label>Tanggal ulasan<input type="date"

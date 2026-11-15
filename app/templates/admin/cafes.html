@@ -1,36 +1,36 @@
-{% extends 'base.html' %}{% from 'forms.html' import cafe_form %}{% block
-content %}
+{% extends 'base.html' %}
+{% from 'forms.html' import cafe_form %}
+{% block content %}
 <div class="page-heading">
     <div>
-        <p class="eyebrow">THE COFFEE
-            DIRECTORY</p>
-        <h1>Data kafe<span class="sage">.</span></h1>
-        <p>Ruang
-            untuk semua tempat favorit dan penemuan baru.</p>
-    </div><button class="button" data-dialog="cafe-new" {{ 'disabled' if demo }}>＋ Tambah
-        kafe</button>
+        <h1>Data kafe</h1>
+        <p>Kelola nama, alamat, dan koordinat kafe.</p>
+    </div>
+    <button class="button" data-dialog="cafe-new" {{ 'disabled' if demo }}>Tambah kafe</button>
 </div>
 <section class="panel">
     <div class="panel-heading">
         <div>
             <h2>Direktori kafe <span class="badge">{{ cafes|length }}</span></h2>
-            <p>Kelola
-                informasi kafe dalam satu tempat.</p>
+            <p>Rating dan jumlah ulasan mengikuti data yang tersimpan.</p>
         </div>
     </div>
-    <div class="toolbar"><label class="search"><span aria-hidden="true">⌕</span><input data-search
-                placeholder="Cari nama atau alamat kafe…" aria-label="Cari kafe"></label><span class="muted">Seluruh
-            kafe</span></div>
-    <div class="table-scroll">
+    <div class="toolbar">
+        <label class="search"><span class="field-label">Cari kafe</span>
+            <input data-search placeholder="Nama atau alamat kafe" aria-label="Cari kafe">
+        </label>
+        <span class="muted">Seluruh kafe</span>
+    </div>
+    <p class="table-hint">Geser tabel ke samping untuk melihat semua kolom.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel data kafe">
         <table>
             <thead>
                 <tr>
-                    <th>NAMA
-                        KAFE</th>
-                    <th>KOORDINAT</th>
-                    <th>RATING</th>
-                    <th>ULASAN</th>
-                    <th class="align-right">AKSI</th>
+                    <th scope="col">Nama kafe</th>
+                    <th scope="col">Koordinat</th>
+                    <th scope="col">Rating</th>
+                    <th scope="col">Ulasan</th>
+                    <th scope="col" class="align-right">Aksi</th>
                 </tr>
             </thead>
             <tbody>{% for
@@ -45,7 +45,7 @@ content %}
                     </td>
                     <td class="coordinates">{{ '%.5f'|format(cafe.latitude)
                         }}<br>{{ '%.5f'|format(cafe.longitude) }}</td>
-                    <td><span class="rating">★ {{ '%.1f'|format(cafe.rating)
+                    <td><span class="rating">{{ '%.1f'|format(cafe.rating)
                             }}</span></td>
                     <td>{{ cafe.review_count
                         }}</td>
@@ -60,17 +60,18 @@ content %}
                         </div>
                     </td>
                 </tr>{%
-                endfor %}<tr data-no-results hidden>
+                endfor %}<tr data-no-results {{ 'hidden' if cafes }}>
                     <td colspan="5" class="empty">Tidak ada data yang
                         cocok.</td>
                 </tr>
             </tbody>
         </table>
     </div>
-    <div class="table-footer"><span data-count></span>
-        <div class="pagination"><button class="icon-button" data-prev aria-label="Halaman sebelumnya">←</button><span
-                data-page></span><button class="icon-button" data-next aria-label="Halaman berikutnya">→</button></div>
+    <div class="table-footer"><span data-count>{{ cafes|length }} kafe</span>
+        <div class="pagination"><button class="icon-button" data-prev aria-label="Halaman sebelumnya">Sebelumnya</button><span
+                data-page></span><button class="icon-button" data-next aria-label="Halaman berikutnya">Berikutnya</button></div>
     </div>
-</section>{{
-cafe_form(demo=demo) }}{% for cafe in cafes %}{{ cafe_form(cafe, demo) }}{%
-endfor %}{% endblock %}
+</section>
+{{ cafe_form(demo=demo) }}
+{% for cafe in cafes %}{{ cafe_form(cafe, demo) }}{% endfor %}
+{% endblock %}
