@@ -8,7 +8,7 @@ let mlStarting = false;
 let mlTimer;
 const mlLabels = {idle: 'Belum dijalankan', queued: 'Menyiapkan', running: 'Berjalan', completed: 'Selesai', failed: 'Gagal'};
 function mlDate(value) {
-  return value ? new Date(value).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta'}) + ' WIB' : '—';
+  return value ? new Date(value).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta'}) + ' WIB' : 'Belum ada';
 }
 function mlRender(data) {
   mlJob = data.job;
@@ -17,7 +17,7 @@ function mlRender(data) {
   status.className = `badge ${mlJob.status === 'completed' ? 'success' : mlJob.status === 'failed' ? 'error' : 'pending'}`;
   document.getElementById('ml-started').textContent = mlDate(mlJob.started_at);
   document.getElementById('ml-finished').textContent = mlDate(mlJob.finished_at);
-  document.getElementById('ml-exit').textContent = mlJob.exit_code ?? '—';
+  document.getElementById('ml-exit').textContent = mlJob.exit_code ?? 'Belum ada';
   mlStart.disabled = mlInitial.demo || !mlInitial.script_exists || mlJob.busy || mlStarting;
   if (mlJob.error) mlMessage.textContent = mlJob.error;
   document.querySelectorAll('[data-stage]').forEach(element => {
@@ -37,7 +37,7 @@ function mlRender(data) {
     name.textContent = artifact.name;
     const description = document.createElement('small');
     description.textContent = artifact.exists
-      ? `${(artifact.size / 1024).toLocaleString('id-ID', {maximumFractionDigits: 1})} KB · ${mlDate(artifact.modified * 1000)}`
+      ? `${(artifact.size / 1024).toLocaleString('id-ID', {maximumFractionDigits: 1})} KB, diperbarui ${mlDate(artifact.modified * 1000)}`
       : 'Belum tersedia. Jalankan pipeline untuk membuat indeks.';
     card.append(name, description);
     artifacts.append(card);
