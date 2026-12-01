@@ -1,10 +1,14 @@
+document.documentElement.classList.add('js');
 document.querySelector('.menu-toggle').addEventListener('click', event => {
   const open = document.body.classList.toggle('nav-open');
   event.currentTarget.setAttribute('aria-expanded', String(open));
+  if (open) document.querySelector('.sidebar a').focus();
 });
 function closeNavigation() {
+  const focusWasInNavigation = document.querySelector('.sidebar').contains(document.activeElement);
   document.body.classList.remove('nav-open');
   document.querySelector('.menu-toggle').setAttribute('aria-expanded', 'false');
+  if (focusWasInNavigation) document.querySelector('.menu-toggle').focus();
 }
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') closeNavigation();

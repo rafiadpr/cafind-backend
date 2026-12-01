@@ -2,22 +2,35 @@
 
 FastAPI service for cafe lists, cafe details, reviews, and search.
 
-## Setup
+## Setup from a fresh clone on Windows
 
-```bash
-python -m venv .venv
-python -m pip install -r requirements.txt
+Clone this repo and `cafind-machine-learning` into the same parent directory,
+using those directory names. From the backend directory:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c ../cafind-machine-learning/requirements.txt
+.\start.ps1 -Demo
 ```
 
-Copy `.env.example` to `.env` and configure the PostgreSQL connection locally.
-Apply migrations before starting the API:
+Open `http://127.0.0.1:8002/admin` for sample data. Demo mode needs neither
+PostgreSQL nor the SBERT model. Stop demo mode before starting the live dashboard
+on the same port.
 
-```bash
-alembic upgrade head
-uvicorn app.main:app --reload
+For the live dashboard, create a PostgreSQL database or use the team's existing
+database. To reproduce the team's data on another machine, restore a private
+PostgreSQL backup into the new database. Copy `.env.example` to `.env` and
+set `DATABASE_URL` and `ADMIN_API_KEY` for that database and backend.
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\start.ps1
 ```
 
 Open `/docs` on the running server to inspect request and response schemas.
+For semantic search, run the [ML database pipeline](../cafind-machine-learning/README.md)
+after loading cafe and review data, or restore an index built from the same
+database snapshot. Use demo mode if you only need to show the dashboard.
 
 ## Structure
 
@@ -28,3 +41,47 @@ Open `/docs` on the running server to inspect request and response schemas.
 - `alembic/`: schema migrations.
 
 Keep credentials in the local environment and use `.env.example` as the template.
+
+## Machine learning checkout
+
+All backend ML imports, pipeline execution and index metadata use `app/ml_paths.py`.
+The source is the sibling checkout `../cafind-machine-learning`:
+
+```python
+ML_DIR = BACKEND_ROOT.parent / "cafind-machine-learning"
+```
+
+This checkout supplies ABSA database synchronization, SBERT search/indexing and
+the review-count comparison runner. The backend uses its own `.venv`, including
+ML dependencies; leave `ML_PYTHON` unset to use that same interpreter for jobs.
+On Linux/macOS, use `.venv/bin/python` and `.venv/bin/alembic` instead.
+Embedding metadata and vectors are read from that same checkout's `data/processed`.
+
+## Review-count comparison
+
+Open /admin/ml/compare to benchmark nested samples such as 100, 500 and 1000
+reviews from one read-only database snapshot. This is inference/indexing with
+the existing rule-based ABSA and pretrained SBERT, not model training.
+
+The worker `../cafind-machine-learning/scripts/compare_review_sizes.py` reads the selected
+ML checkout configured in app/ml_paths.py. It requires the SBERT model in the
+local cache and never downloads it automatically. Each run stores experimental
+indexes and CSV/JSON reports separately under .runtime/ml-comparisons/runs.
+Production review status, aspect rows and the active recommendation index are
+not modified.
+
+Three repeats use nested seeded samples. Timings exclude initial model loading
+and warmup. Top-5 overlap is Jaccard against the largest sample in each repeat;
+it measures stability, not relevance accuracy. Manual aspect/relevance labels
+are needed before reporting accuracy/F1 for ABSA or retrieval quality.
+
+## Dataset and local demo
+
+Open `/admin/ml/dataset` to see dataset counts, preprocessing clauses, and saved
+ABSA results. Review pages show six entries at a time and prioritize examples
+from different cafes with saved aspects.
+
+On Windows, run `.\start.ps1` and open `http://127.0.0.1:8002/admin/ml/dataset`
+for the configured PostgreSQL dataset. Run `.\start.ps1 -Demo` for example data
+when PostgreSQL is unavailable. In both modes, `/admin/ml/compare` can display
+completed reports already saved in `.runtime/ml-comparisons/runs`.

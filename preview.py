@@ -6,6 +6,8 @@ from uuid import UUID
 
 from fastapi import FastAPI, Request, Query
 from typing import Annotated, Literal
+from app.api.admin.comparison_reports import report_context, router as reports_router
+from app.services.ml_dataset import SAMPLE_LIMIT, preprocess_samples
 from app.services.review_pagination import pagination_context
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title="Cafind Studio — Demo", docs_url=None, redoc_url=None)
 app.mount('/static', StaticFiles(directory=ROOT / 'app/static'), name='static')
+app.include_router(reports_router, prefix='/admin/ml/compare')
 templates = Jinja2Templates(directory=ROOT / 'app/templates/admin')
 
 cafes = [SimpleNamespace(id=UUID(int=i), name=name, address=address,
@@ -88,4 +91,27 @@ async def ml_page(request: Request):
         'job': {'status': 'idle', 'stage': 0, 'busy': False, 'log': ''},
         'artifacts': [{'name': name, 'exists': False, 'size': 0, 'modified': None}
             for name in ('cafe_embeddings.npy', 'cafe_id_map.json')], 'script_exists': True,
+    })
+
+
+@app.get('/admin/ml/dataset')
+async def dataset_page(request: Request, page: Annotated[int, Query(ge=1)] = 1):
+    processed = sum(review.is_processed for review in reviews)
+    pagination = pagination_context(len(reviews), page, SAMPLE_LIMIT)
+    offset = (pagination['page'] - 1) * SAMPLE_LIMIT
+    samples = [SimpleNamespace(cafe_name=review.cafe.name, input_text=review.text,
+                            is_processed=review.is_processed)
+            for review in reviews[offset:offset + SAMPLE_LIMIT]]
+    return templates.TemplateResponse(request=request, name='dataset.html', context={
+        'demo': True, 'total_cafes': len(cafes), 'total_reviews': len(reviews),
+        'processed_reviews': processed, 'pending_reviews': len(reviews) - processed,
+        'samples': preprocess_samples(samples, demo=True),
+        'pagination': pagination,
+    })
+
+
+@app.get('/admin/ml/compare')
+async def comparison_page(request: Request, run: str = ''):
+    return templates.TemplateResponse(request=request, name='comparison.html', context={
+        'demo': True, **report_context(run),
     })

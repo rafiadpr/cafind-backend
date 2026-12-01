@@ -10,13 +10,19 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT_ROOT = ROOT.parent
-SCRIPT = PROJECT_ROOT / 'machine_learning/scripts/run_absa_and_sbert.py'
+# The detached supervisor also executes this file directly.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from app.ml_paths import ML_DIR, ML_SCRIPT
+
+PROJECT_ROOT = ML_DIR
+SCRIPT = ML_SCRIPT
 
 
 def now():
@@ -26,7 +32,18 @@ def now():
 def write_state(path, state):
     temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
     temporary.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
-    os.replace(temporary, path)
+    try:
+        for attempt in range(10):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                # Windows can block replacement while the dashboard reads the state.
+                if attempt == 9:
+                    raise
+                time.sleep(0.05)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def redact(text):
@@ -66,9 +83,14 @@ class MLJobs:
         state['busy'] = self.lock_file.exists()
         return state
 
-    def start(self, batch_size, query, database_url, api_key, python=None):
+    def start(self, batch_size, query, database_url, api_key, python=None,
+              runner_args=None, metadata=None):
         if not 1 <= batch_size <= 1000 or not query.strip() or len(query) > 512:
             raise ValueError('Batch harus 1–1000 dan query harus berisi 1–512 karakter.')
+        if runner_args is not None and (
+                not isinstance(runner_args, list) or not runner_args
+                or not all(isinstance(arg, str) for arg in runner_args)):
+            raise ValueError('Argumen runner harus berupa daftar string.')
         executable = python or sys.executable
         executable = shutil.which(executable) or executable
         if not Path(executable).is_file():
@@ -85,13 +107,17 @@ class MLJobs:
         state = {'id': uuid.uuid4().hex, 'status': 'queued', 'stage': 0,
             'started_at': now(), 'finished_at': None, 'batch_size': batch_size,
             'query': query.strip(), 'exit_code': None}
+        if runner_args is not None:
+            state['runner_args'] = list(runner_args)
+        if metadata is not None:
+            state['metadata'] = dict(metadata)
         try:
             self.log_file.write_text('', encoding='utf-8')
             write_state(self.state_file, state)
             environment = os.environ.copy()
             # Override the original backend .env: use the dashboard's database.
             environment.update(DATABASE_URL=database_url, ADMIN_API_KEY=api_key,
-                PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
+                PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1', CAFIND_BACKEND_DIR=str(ROOT))
             supervisor = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--supervise',
                 str(self.directory.resolve()), executable, str(self.script.resolve())],
                 cwd=PROJECT_ROOT, env=environment, stdin=subprocess.DEVNULL,
@@ -102,8 +128,10 @@ class MLJobs:
             threading.Thread(target=supervisor.wait, daemon=True).start()
         except Exception as error:
             state.update(status='failed', finished_at=now(), error=redact(str(error)))
-            write_state(self.state_file, state)
-            self.lock_file.unlink(missing_ok=True)
+            try:
+                write_state(self.state_file, state)
+            finally:
+                self.lock_file.unlink(missing_ok=True)
             raise
         return state
 
@@ -116,8 +144,10 @@ def supervise(directory, executable, script):
         state.update(status='running', supervisor_pid=os.getpid())
         write_state(jobs.state_file, state)
         with jobs.log_file.open('w', encoding='utf-8', buffering=1) as log:
-            process = subprocess.Popen([executable, '-u', script, '--batch-size',
-                str(state['batch_size']), '--query', state['query']],
+            arguments = state.get('runner_args')
+            if arguments is None:
+                arguments = ['--batch-size', str(state['batch_size']), '--query', state['query']]
+            process = subprocess.Popen([executable, '-u', script, *arguments],
                 cwd=PROJECT_ROOT, env=os.environ.copy(), stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 encoding='utf-8', errors='replace',
@@ -143,8 +173,10 @@ def supervise(directory, executable, script):
         state.update(status='failed', error=redact(str(error)))
     finally:
         state['finished_at'] = now()
-        write_state(jobs.state_file, state)
-        jobs.lock_file.unlink(missing_ok=True)
+        try:
+            write_state(jobs.state_file, state)
+        finally:
+            jobs.lock_file.unlink(missing_ok=True)
 
 
 jobs = MLJobs()
