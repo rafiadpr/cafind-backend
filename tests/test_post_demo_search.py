@@ -52,6 +52,18 @@ class SearchTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             SearchRequest(query='wifi cepat', review_max_age_years=3)
 
+    def test_wifi_speed_requires_the_right_subject_and_polarity(self):
+        self.assertIsNone(self.match('wifi cepat', 'WiFi lambat dan pelayanannya cepat.'))
+        self.assertIsNone(self.match('wifi cepat', 'WiFi tidak lambat.'))
+        self.assertIsNone(self.match('wifi tidak lambat', 'Parkiran luas dan toilet bersih.'))
+        self.assertIsNone(self.match('wifi tidak lambat', 'WiFi lemot.'))
+        self.assertIsNone(self.match('wifi tidak lambat', 'WiFi tidak terlalu cepat.'))
+        self.assertEqual(self.match('wifi tidak lambat', 'WiFi ga lemot.')[0], 'review')
+        self.assertEqual(self.match('Wi-Fi tidak lambat', 'WiFinya cukup cepat.')[0], 'review')
+        self.assertEqual(self.match('Wi-Fi cepat dan harga murah', 'WiFi kenceng dan harganya terjangkau.')[0], 'review')
+        self.assertIsNone(self.match('meja luas', 'Mejanya sempit dan parkirannya luas.'))
+        self.assertIsNone(self.match('harga murah', 'Harganya mahal dan parkirnya murah.'))
+
     def test_cafe_name_accepts_punctuation_and_keeps_the_branch(self):
         intent = analyze_search_query('Nakoa Cafe Mayjend Panjaitan')
         self.assertTrue(intent.matches_name('Nakoa Cafe - Mayjend Panjaitan'))
