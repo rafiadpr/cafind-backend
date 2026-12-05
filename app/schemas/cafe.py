@@ -21,9 +21,9 @@ Flutter model field → Python schema field:
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints
 
 from app.db.models import AspectEnum, SentimentEnum
 from app.schemas.review import ReviewSchema
@@ -82,6 +82,26 @@ class CafeListItemSchema(BaseModel):
 CafeSchema = CafeListItemSchema
 
 
+class CafeNotificationPromo(BaseModel):
+    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    source_url: HttpUrl
+    ends_at: AwareDatetime
+
+
+class CafeNotificationRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    deliver_at: AwareDatetime
+    previous_cafe_id: uuid.UUID | None = None
+
+
+class CafeNotificationSuggestion(BaseModel):
+    cafe_id: uuid.UUID
+    name: str
+    kind: Literal["nearby", "popular", "new_listing", "promo"]
+    promo_summary: str | None = None
+
+
 class CafeUpdateSchema(BaseModel):
     """Payload for partial updates via PATCH /api/admin/cafes/{cafe_id}."""
     name: str | None = None
@@ -98,6 +118,7 @@ class CafeUpdateSchema(BaseModel):
     price_min: float | None = None
     price_max: float | None = None
     opening_hours: str | None = None
+    notification_promo: CafeNotificationPromo | None = None
 
     model_config = ConfigDict(extra="ignore")
 
