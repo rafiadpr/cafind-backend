@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Kirim notifikasi | Cafind Studio{% endblock %}
+{% block content %}
+<div class="page-heading"><h1>Kirim notifikasi</h1></div>
+<section class="panel">
+    <div class="panel-heading">
+        <p>Saat notifikasi diketuk, Cafind membuka detail kafe yang dipilih.</p>
+    </div>
+    <form class="ml-form" action="/admin/notifications" method="post">
+        {% if error %}<p class="ml-error" role="alert">{{ error }}</p>{% endif %}
+        {% if sent %}
+        <div class="notification-success" role="alert" tabindex="-1" data-notification-success>
+            <strong>Notifikasi berhasil dikirim ke Firebase.</strong>
+            <p>Cek panel notifikasi di HP tujuan.</p>
+        </div>
+        {% endif %}
+        {% if cafes %}
+        <label data-cafe-search-field hidden>Cari kafe
+            <input type="search" placeholder="Ketik nama atau alamat kafe"
+                   data-cafe-search aria-controls="notification-cafe">
+            <small data-cafe-search-status role="status"></small>
+        </label>
+        {% endif %}
+        <label><span id="notification-cafe-label">Kafe</span>
+            <select id="notification-cafe" name="cafe_id" aria-labelledby="notification-cafe-label" required>
+                <option value="">Pilih kafe</option>
+                {% for cafe in cafes %}
+                <option value="{{ cafe.id }}"{% if cafe.id == cafe_id %} selected{% endif %}>{{ cafe.name }}{% if cafe.address %} · {{ cafe.address }}{% endif %}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Judul
+            <input name="title" maxlength="100" value="{{ title }}" required>
+        </label>
+        <label>Pesan
+            <textarea name="body" rows="3" maxlength="240" required>{{ body }}</textarea>
+        </label>
+        {% if has_demo_device %}
+            <p class="form-note">Tujuan pengiriman adalah perangkat demo yang diatur di backend.</p>
+        {% else %}
+            <label>Token perangkat
+                <input type="password" name="device_token" maxlength="4096" autocomplete="off" required>
+                <small>Salin token FCM dari Pengaturan Cafind pada HP tujuan.</small>
+            </label>
+        {% endif %}
+        <button class="button" type="submit"{% if not cafes %} disabled{% endif %}>Kirim notifikasi</button>
+    </form>
+</section>
+{% endblock %}

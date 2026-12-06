@@ -4,7 +4,7 @@
 <div class="page-heading">
     <div>
         <h1>Data kafe</h1>
-        <p>Kelola nama, alamat, dan koordinat kafe.</p>
+        <p>Kelola data kafe dan promo notifikasi.</p>
     </div>
     <button class="button" data-dialog="cafe-new" {{ 'disabled' if demo }}>Tambah kafe</button>
 </div>
@@ -73,5 +73,11 @@
     </div>
 </section>
 {{ cafe_form(demo=demo) }}
-{% for cafe in cafes %}{{ cafe_form(cafe, demo) }}{% endfor %}
+{% for cafe in cafes %}
+    {% if cafe.id == edit_cafe_id %}
+        {{ cafe_form(cafe, demo, promo=edit_values, edit_values=edit_values, edit_error=edit_error) }}
+    {% else %}
+        {{ cafe_form(cafe, demo, promo=promo_forms[cafe.id] if not demo else none) }}
+    {% endif %}
+{% endfor %}
 {% endblock %}
