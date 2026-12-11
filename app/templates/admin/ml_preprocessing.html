@@ -1,0 +1,32 @@
+{% extends "ml_demo_base.html" %}
+{% from "ml_macros.html" import review_form, table %}
+{% set title = "Preprocessing" %}
+{% set subtitle = "Ikuti perubahan teks dari CSV dan lihat bagaimana ABSA membaca klausa." %}
+{% block lab %}
+<section class="panel ml-section" aria-labelledby="text-heading">
+  <h2 id="text-heading">Coba satu ulasan</h2>
+  <p>Pembersihan dataset mengikuti <code>scripts/preprocess.py</code>. ABSA pada aplikasi membaca teks ulasan yang tersimpan, lalu memisahkan klausa dan menormalisasi kata di dalam pipeline ABSA.</p>
+  {{ review_form(examples, 'preprocessing') }}
+</section>
+<section class="panel ml-section" aria-labelledby="stats-heading">
+  <h2 id="stats-heading">Statistik ulasan mentah</h2>
+  {% if error %}<p role="alert">{{ error }}</p>
+  {% elif stats and stats.total %}
+    <p>{{ stats.total }} ulasan dari {{ stats.cafes }} kafe dalam <code>data/raw/reviews.csv</code>.</p>
+    {{ table(['Tahap', 'Jumlah ulasan', 'Rata-rata kata'], [
+      ['Sebelum pembersihan (semua baris)', stats.total, '%.2f' | format(stats.average_before)],
+      ['Teks terisi sebelum pembersihan', stats.with_text, ''],
+      ['Teks terisi sesudah pembersihan', stats.nonempty_clean, ''],
+      ['Lolos ambang ' ~ stats.min_words ~ ' kata', stats.kept, '%.2f' | format(stats.average_after)]
+    ], 'Statistik sebelum dan sesudah preprocessing') }}
+    <h3>Distribusi rating ulasan</h3>
+    <p>Batang menunjukkan jumlah ulasan mentah untuk setiap rating. {{ stats.unrated }} baris tidak memiliki rating 1 sampai 5.</p>
+    <div class="ml-rating">
+    {% for rating, count in stats.ratings.items() %}
+      <label><span>{{ rating }} bintang</span><meter min="0" max="{{ stats.total }}" value="{{ count }}" aria-label="{{ rating }} bintang">{{ count }}</meter><span>{{ count }}</span></label>
+    {% endfor %}
+    </div>
+  {% else %}<p class="empty">Arsip ulasan mentah belum tersedia. Siapkan <code>data/raw/reviews.csv</code> untuk melihat statistik.</p>{% endif %}
+  <a class="text-link" href="/admin/ml/dataset">Lihat sampel dari database aplikasi</a>
+</section>
+{% endblock %}

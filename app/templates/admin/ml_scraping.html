@@ -1,0 +1,81 @@
+{% extends "ml_demo_base.html" %}
+{% from "ml_macros.html" import job_panel %}
+{% set title = "Scraping data" %}
+{% set subtitle = "Data kafe dan ulasan dari Google Maps untuk wilayah Malang." %}
+{% block lab %}
+<section class="panel ml-section" aria-labelledby="scraping-form-heading">
+  <h2 id="scraping-form-heading">Ambil data dari Google Maps</h2>
+  <p>Hasil disimpan dalam CSV terpisah. Scraper berjalan di latar belakang dengan profil browser yang dipilih.</p>
+  <details>
+    <summary>Siapkan sesi Google Maps di Chrome</summary>
+    <p>Jalankan perintah ini dari repo <code>cafind-machine-learning</code> untuk membuka Chrome biasa dengan profil khusus scraper.</p>
+    <pre class="ml-vector">python scripts/scraper.py --login-only --browser chrome</pre>
+    <p>Masuk ke Google Maps dan coba buka daftar ulasan sebuah kafe. Tutup jendela Chrome profil scraper, tekan Enter di terminal, lalu pilih Google Chrome di formulir ini.</p>
+  </details>
+  <form class="ml-controls" method="post" action="/admin/ml/scraping/start" data-start-job="scraping">
+    <label for="scraping-query">Kueri Google Maps</label>
+    <input id="scraping-query" name="query" value="kafe Kayutangan Malang" maxlength="150" required>
+    <div class="ml-fields">
+      <label>Batas kafe <input name="max_cafes" type="number" min="1" max="50" value="3" required></label>
+      <label>Batas ulasan per kafe <input name="reviews_per_cafe" type="number" min="1" max="30" value="5" required></label>
+    </div>
+    <label for="scraping-browser">Browser scraper</label>
+    <select id="scraping-browser" name="browser">
+      <option value="chrome">Google Chrome</option>
+      <option value="chromium">Chromium (Playwright)</option>
+    </select>
+    <label for="scraping-browser-mode">Mode browser</label>
+    <select id="scraping-browser-mode" name="browser_mode" aria-describedby="scraping-browser-mode-help">
+      <option value="visible">Tampilkan jendela browser</option>
+      <option value="headless">Jalankan tanpa jendela</option>
+    </select>
+    <p id="scraping-browser-mode-help" class="ml-form-help">Jendela terbuka di komputer yang menjalankan backend. Biarkan terbuka sampai proses selesai.</p>
+    <button class="button" type="submit" {% if job.busy %}disabled{% endif %}>Jalankan scraper</button>
+    <p role="status" class="ml-message"></p>
+  </form>
+  {{ job_panel(job, 'scraping', date_label) }}
+</section>
+<section class="panel ml-section" aria-labelledby="raw-heading">
+  <h2 id="raw-heading">Data mentah</h2>
+  <p>{{ cafes }} kafe · {{ reviews }} ulasan · Pengambilan terakhir {{ date_label(scraped_at) }}</p>
+  {% if queries %}<details><summary>Kueri yang tercatat</summary><p>{{ queries | join(', ') }}</p></details>{% endif %}
+  {% if source == 'latest' and job.status != 'completed' and (cafes or reviews) %}
+  <p role="status">CSV berisi hasil sementara dari proses {{ 'yang gagal' if job.status == 'failed' else 'yang sedang berjalan' }}.</p>
+  {% endif %}
+  <form class="ml-controls" method="get">
+    <div class="ml-fields">
+      <label>Sumber <select name="source"><option value="raw" {{ 'selected' if source == 'raw' }}>Arsip scraper</option>
+        <option value="latest" {{ 'selected' if source == 'latest' }}>Proses terakhir</option></select></label>
+      <label>Jenis data <select name="kind"><option value="reviews" {{ 'selected' if kind == 'reviews' }}>Ulasan</option>
+        <option value="cafes" {{ 'selected' if kind == 'cafes' }}>Kafe</option></select></label>
+    </div>
+    <label for="raw-search">Cari di CSV</label>
+    <input id="raw-search" name="q" value="{{ q }}" maxlength="200" type="search">
+    <button class="button secondary" type="submit">Tampilkan data</button>
+  </form>
+  {% if error %}<p role="alert">{{ error }}</p>
+  {% elif rows %}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel data mentah">
+    <table>
+      <thead><tr><th scope="col">Kafe</th><th scope="col">Rating</th>
+        {% if kind == 'cafes' %}<th scope="col">Alamat</th><th scope="col">Kategori</th><th scope="col">Jumlah ulasan di Maps</th>
+        {% else %}<th scope="col">Teks ulasan</th><th scope="col">Tanggal ulasan</th>{% endif %}
+        <th scope="col">Waktu pengambilan</th>
+      </tr></thead>
+      <tbody>{% for row in rows %}<tr>
+        <th scope="row">{{ row.name or row.cafe_id }}</th><td>{{ row.rating or 'Tidak tersedia' }}</td>
+        {% if kind == 'cafes' %}<td>{{ row.address }}</td><td>{{ row.categories }}</td><td>{{ row.review_count }}</td>
+        {% else %}<td class="ml-long-text">{{ row.text or 'Tanpa teks' }}</td><td>{{ date_label(row.published_at) }}</td>{% endif %}
+        <td>{{ date_label(row.scraped_at) }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <nav class="ml-paging" aria-label="Halaman data mentah">
+    {% set filters = {'source':source,'kind':kind,'q':q} | urlencode %}
+    {% if pagination.page > 1 %}<a class="button secondary" href="?{{ filters }}&amp;page={{ pagination.page - 1 }}">Sebelumnya</a>{% endif %}
+    <span>{{ pagination.start }}–{{ pagination.end }} dari {{ pagination.total }}</span>
+    {% if pagination.page < pagination.pages %}<a class="button secondary" href="?{{ filters }}&amp;page={{ pagination.page + 1 }}">Berikutnya</a>{% endif %}
+  </nav>
+  {% else %}<p class="empty">{{ 'Tidak ada baris yang cocok. Coba kata kunci lain.' if q else 'CSV kosong atau belum tersedia. Pilih arsip atau jalankan scraper.' }}</p>{% endif %}
+</section>
+{% endblock %}
