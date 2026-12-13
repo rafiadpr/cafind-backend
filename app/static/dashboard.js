@@ -23,6 +23,11 @@ document.querySelectorAll('[data-dialog]').forEach(button => button.addEventList
 }));
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close', () => lastTrigger?.focus()));
+const reopenedDialog = document.querySelector('dialog[data-reopen-dialog]');
+if (reopenedDialog) {
+  lastTrigger = document.querySelector(`[data-dialog="${reopenedDialog.id}"]`);
+  reopenedDialog.showModal();
+}
 const confirmation = document.getElementById('confirm-delete');
 let deleteForm;
 document.querySelectorAll('[data-delete]').forEach(form => form.addEventListener('submit', event => {
@@ -65,3 +70,27 @@ filter?.addEventListener('change', () => { page = 1; updateRows(); });
 document.querySelector('[data-prev]')?.addEventListener('click', () => { page--; updateRows(); });
 document.querySelector('[data-next]')?.addEventListener('click', () => { page++; updateRows(); });
 if (search) updateRows();
+
+const cafeSearchField = document.querySelector('[data-cafe-search-field]');
+if (cafeSearchField) {
+  const cafeSearch = cafeSearchField.querySelector('[data-cafe-search]');
+  const cafeSelect = document.getElementById(cafeSearch.getAttribute('aria-controls'));
+  const searchStatus = cafeSearchField.querySelector('[data-cafe-search-status]');
+  const [placeholder, ...options] = cafeSelect.options;
+  cafeSearchField.hidden = false;
+
+  cafeSearch.addEventListener('input', () => {
+    const query = cafeSearch.value.trim().toLocaleLowerCase('id');
+    const selectedId = cafeSelect.value;
+    const matches = options.filter(option => option.text.toLocaleLowerCase('id').includes(query));
+    cafeSelect.replaceChildren(placeholder, ...matches);
+    cafeSelect.value = matches.some(option => option.value === selectedId) ? selectedId : '';
+    searchStatus.textContent = !query
+      ? ''
+      : matches.length
+        ? `${matches.length} kafe ditemukan.`
+        : 'Kafe tidak ditemukan. Coba nama atau alamat lain.';
+  });
+}
+
+document.querySelector('[data-notification-success]')?.focus();
