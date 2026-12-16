@@ -27,3 +27,6 @@ Sastrawi==1.0.1
 
 # ─── Utilities ────────────────────────────────────────────────────────────────
 python-multipart>=0.0.12   # required by FastAPI for form/file uploads
+
+# Admin HTML templates
+jinja2>=3.1.4

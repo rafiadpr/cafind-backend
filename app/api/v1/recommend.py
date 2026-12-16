@@ -1,9 +1,4 @@
-"""
-POST /api/v1/recommend — ABSA-based recommendations (stub → real in Phase 5)
-
-Request body:  { "aspects": ["wifi", "taste", "price"] }
-Response:      { "recommendations": [...cafes...], "aspects": [...], "count": N }
-"""
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -17,11 +12,8 @@ router = APIRouter(prefix="/recommend", tags=["Recommend"])
 
 
 class RecommendRequest(BaseModel):
-    aspects: list[str] = Field(
-        ...,
-        min_length=1,
-        description="List of aspects to filter on: taste, price, service, ambience, wifi",
-    )
+    aspects: list[str] = Field(..., min_length=1)
+    review_max_age_years: Literal[1, 2] = 2
 
 
 @router.post("", response_model=RecommendResponse)
@@ -29,8 +21,6 @@ async def get_recommendations(
     body: RecommendRequest,
     db: AsyncSession = Depends(get_db),
 ) -> RecommendResponse:
-    """
-    Returns cafes with positive ABSA scores, matching vibe tags, and SBERT similarity
-    for the requested aspects.
-    """
-    return await cafe_service.recommend_cafes(db, body.aspects)
+    return await cafe_service.recommend_cafes(
+        db, body.aspects, review_max_age_years=body.review_max_age_years,
+    )

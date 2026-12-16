@@ -11,28 +11,13 @@ cafe produces no duplicates.
 """
 
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Cafe, Review
 from app.schemas.ingest import IngestCafePayload, IngestResponse
-
-
-def _parse_published_at(raw: str) -> datetime:
-    """
-    Parse the scraper's published_at string to a timezone-aware datetime.
-    Handles ISO 8601 ('2024-01-15T10:30:00') and date-only ('2024-01-15').
-    """
-    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-        try:
-            dt = datetime.strptime(raw.strip(), fmt)
-            return dt.replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-    # Last resort: return now() so the row isn't rejected
-    return datetime.now(timezone.utc)
+from app.services.review_dates import parse_review_date
 
 
 async def ingest_cafe(
@@ -42,8 +27,6 @@ async def ingest_cafe(
     Upsert a cafe and insert its reviews from a single scraper payload.
     Returns counts of inserted vs skipped reviews.
     """
-
-    # ── 1. Find or create the Cafe row ────────────────────────────────────────
 
     cafe: Cafe | None = None
 
@@ -55,7 +38,6 @@ async def ingest_cafe(
             )
         ).scalar_one_or_none()
 
-    # Fallback: name + address fuzzy match (catches re-scrapes without place_id)
     if cafe is None:
         cafe = (
             await db.execute(
@@ -109,8 +91,6 @@ async def ingest_cafe(
         if payload.opening_hours:
             cafe.opening_hours = payload.opening_hours
 
-    # ── 2. Insert reviews (skip duplicates) ───────────────────────────────────
-
     # Load existing (author_name, published_at) pairs for this cafe to dedup
     existing_keys: set[tuple[str, str]] = set()
     existing_rows = (
@@ -125,9 +105,14 @@ async def ingest_cafe(
 
     inserted = 0
     skipped = 0
+    invalid_dates = 0
 
     for rev in payload.reviews:
-        published_at = _parse_published_at(rev.published_at)
+        try:
+            published_at = parse_review_date(rev.published_at, rev.scraped_at)
+        except ValueError:
+            invalid_dates += 1
+            continue
         dedup_key = (rev.author_name, str(published_at.date()))
 
         if dedup_key in existing_keys:
@@ -157,8 +142,10 @@ async def ingest_cafe(
         cafe_name=cafe.name,
         reviews_inserted=inserted,
         reviews_skipped=skipped,
+        reviews_invalid_date=invalid_dates,
         message=(
             f"Ingested '{cafe.name}': "
-            f"{inserted} reviews inserted, {skipped} skipped."
+            f"{inserted} reviews inserted, {skipped} duplicates skipped, "
+            f"{invalid_dates} skipped without a publication date."
         ),
     )

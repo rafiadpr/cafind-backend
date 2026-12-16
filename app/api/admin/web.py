@@ -1,18 +1,39 @@
+from pathlib import Path
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, Request, Depends, Form
+from typing import Annotated, Literal
+from fastapi import APIRouter, Request, Depends, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy import select, func, or_
+from sqlalchemy.orm import selectinload, joinedload, noload, load_only
 
 from app.db.database import get_db
 from app.db.models import Cafe, Review
+from app.services.review_pagination import pagination_context
 
 # Define the router and point Jinja2 to our templates directory
 router = APIRouter(prefix="/admin", tags=["Admin Web"])
-templates = Jinja2Templates(directory="app/templates/admin")
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "templates" / "admin"))
+
+@router.get("", response_class=HTMLResponse)
+@router.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request, db: AsyncSession = Depends(get_db)):
+    cafe_stats = (await db.execute(select(func.count(Cafe.id), func.avg(func.nullif(Cafe.rating, 0))))).one()
+    review_stats = (await db.execute(select(func.count(Review.id), func.count(Review.id).filter(Review.is_processed.is_(True))))).one()
+    top_cafes = (await db.execute(select(Cafe).order_by(Cafe.rating.desc(), Cafe.review_count.desc()).limit(5))).scalars().all()
+    latest_reviews = (await db.execute(select(Review).options(selectinload(Review.cafe)).order_by(Review.published_at.desc()).limit(4))).scalars().all()
+    distribution = (await db.execute(select(func.floor(Review.rating).label("stars"), func.count(Review.id)).group_by("stars"))).all()
+    counts = {int(stars): count for stars, count in distribution if stars is not None}
+    total, processed = review_stats
+    return templates.TemplateResponse(request=request, name="dashboard.html", context={
+        "total_cafes": cafe_stats[0], "average_rating": cafe_stats[1] or 0,
+        "total_reviews": total, "processed_reviews": processed,
+        "top_cafes": top_cafes, "latest_reviews": latest_reviews,
+        "distribution": [(stars, counts.get(stars, 0), round(counts.get(stars, 0) / total * 100) if total else 0) for stars in range(5, 0, -1)],
+    })
+
 
 # ==========================================
 # CAFES CRUD
@@ -87,22 +108,34 @@ async def delete_cafe(cafe_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 # ==========================================
 
 @router.get("/reviews", response_class=HTMLResponse)
-async def admin_reviews_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """Render the Reviews management page."""
-    # We need to load cafes to display cafe.name in the table, and for the add/edit dropdowns
-    rev_result = await db.execute(
-        select(Review).options(selectinload(Review.cafe)).order_by(Review.published_at.desc())
-    )
-    reviews = rev_result.scalars().all()
-    
-    # We also need a plain list of cafes for the Add/Edit forms
-    cafe_result = await db.execute(select(Cafe).order_by(Cafe.name))
-    cafes = cafe_result.scalars().all()
-    
+async def admin_reviews_page(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    q: Annotated[str, Query(max_length=200)] = '',
+    status: Literal['', 'processed', 'pending'] = '',
+):
+    """Fetch only one page, with search and status filtering in PostgreSQL."""
+    q = q.strip()
+    filters = []
+    if q:
+        filters.append(or_(Review.author_name.icontains(q, autoescape=True),
+            Review.text.icontains(q, autoescape=True), Cafe.name.icontains(q, autoescape=True)))
+    if status:
+        filters.append(Review.is_processed.is_(status == 'processed'))
+    total = (await db.execute(select(func.count(Review.id)).join(Cafe).where(*filters))).scalar_one()
+    pagination = pagination_context(total, page, page_size, q, status)
+    reviews = (await db.execute(
+        select(Review).join(Cafe).where(*filters)
+        .options(joinedload(Review.cafe).load_only(Cafe.id, Cafe.name), noload(Review.aspect_sentiments))
+        .order_by(Review.published_at.desc(), Review.id.desc())
+        .limit(page_size).offset((pagination['page'] - 1) * page_size)
+    )).scalars().all()
+    cafes = (await db.execute(select(Cafe).options(load_only(Cafe.id, Cafe.name)).order_by(Cafe.name))).scalars().all()
     return templates.TemplateResponse(
-        request=request, 
-        name="reviews.html", 
-        context={"reviews": reviews, "cafes": cafes}
+        request=request, name="reviews.html",
+        context={"reviews": reviews, "cafes": cafes, 'pagination': pagination},
     )
 
 

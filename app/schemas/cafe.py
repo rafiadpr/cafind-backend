@@ -1,3 +1,5 @@
+from pydantic import field_validator
+from app.schemas.normalizers import clean_optional_image
 """
 Cafind Backend — Cafe Pydantic Schemas
 ========================================
@@ -18,7 +20,10 @@ Flutter model field → Python schema field:
 """
 
 import uuid
-from pydantic import BaseModel, ConfigDict
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models import AspectEnum, SentimentEnum
 from app.schemas.review import ReviewSchema
@@ -67,6 +72,11 @@ class CafeListItemSchema(BaseModel):
     absa: list[AspectSentimentSchema] = []
 
     model_config = ConfigDict(from_attributes=True, use_enum_values=True, populate_by_name=True)
+
+    @field_validator('image_url', mode='before')
+    @classmethod
+    def normalize_image_url(cls, value):
+        return clean_optional_image(value)
 
 # Backward-compatible alias for existing code
 CafeSchema = CafeListItemSchema
@@ -125,24 +135,37 @@ PaginatedCafesResponse = CafeListResponse
 
 # ─── Search & Recommend responses ─────────────────────────────────────────────
 
+class SearchCafeItem(CafeListItemSchema):
+    match_type: Literal["name", "review", "partial"]
+    review_excerpt: str | None = None
+    review_published_at: datetime | None = None
+
+
 class SearchResponse(BaseModel):
     """
     Response for POST /api/v1/search.
     Flutter datasource reads the `results` key:
       final List<dynamic> data = response.data['results'] ?? response.data;
     """
-    results: list[CafeSchema]
+    results: list[SearchCafeItem]
     query: str
     count: int
+    popular: list[CafeSchema] = Field(default_factory=list)
+
+
+class RecommendEvidence(BaseModel):
+    criterion: str
+    excerpt: str
+    published_at: datetime
+
+
+class RecommendCafeItem(CafeListItemSchema):
+    matches_all: bool
+    review_evidence: list[RecommendEvidence]
 
 
 class RecommendResponse(BaseModel):
-    """
-    Response for POST /api/v1/recommend.
-    Flutter datasource reads the `recommendations` key:
-      final List<dynamic> data = response.data['recommendations'] ?? response.data;
-    """
-    recommendations: list[CafeSchema]
+    recommendations: list[RecommendCafeItem]
     aspects: list[str]
     count: int
 

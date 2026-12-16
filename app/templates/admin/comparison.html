@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Perbandingan ML | Cafind Studio{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="/static/comparison.css">{% endblock %}
+{% block content %}
+{% set labels = {'idle':'Belum dijalankan','queued':'Menyiapkan','running':'Berjalan','completed':'Selesai','failed':'Gagal'} %}
+<div class="page-heading">
+  <div><h1>Perbandingan ML</h1><p>Bandingkan inferensi ABSA dan indeks SBERT pada jumlah ulasan berbeda.</p></div>
+  <a class="button secondary" href="/admin/ml">Pipeline utama</a>
+</div>
+<div class="comparison-note">
+  {% if demo %}<p>Mode demo menampilkan laporan eksperimen yang tersimpan di komputer ini.</p>{% endif %}
+  <p>Ini eksperimen inferensi, bukan training ulang. Database dan indeks rekomendasi utama tidak diubah.</p>
+  <p>ABSA memakai aturan; SBERT memakai model pretrained. Akurasi dan F1 belum dihitung karena label evaluasi manual belum tersedia.</p>
+</div>
+{% if not demo %}
+<div class="ml-grid">
+  <section class="panel" aria-labelledby="comparison-config-title">
+    <div class="panel-heading"><div><h2 id="comparison-config-title">Pengaturan sampel</h2><p>{{ available_reviews }} ulasan berteks tersedia di database.</p></div></div>
+    <form id="comparison-form" class="ml-form" action="/admin/ml/compare/start" method="post">
+      <label for="comparison-sizes">Jumlah ulasan per sampel (wajib)
+        <input id="comparison-sizes" name="sizes" value="{{ defaults.sizes }}" maxlength="128" required aria-describedby="comparison-sizes-help">
+        <small id="comparison-sizes-help">Pisahkan dengan koma, misalnya 100,500,1000. Ini jumlah ulasan, bukan batch size.</small>
+      </label>
+      <div class="form-grid">
+        <label for="comparison-seed">Seed (wajib)<input id="comparison-seed" name="seed" type="number" min="0" max="2147483647" value="{{ defaults.seed }}" required></label>
+        <label for="comparison-repeats">Pengulangan (wajib)<input id="comparison-repeats" name="repeats" type="number" min="1" max="5" value="{{ defaults.repeats }}" required></label>
+      </div>
+      <label for="comparison-query">Query pembanding (wajib)
+        <textarea id="comparison-query" name="query" rows="3" maxlength="512" required>{{ defaults.query }}</textarea>
+        <small>Query yang sama digunakan pada semua ukuran sampel.</small>
+      </label>
+      {% if not script_exists %}<p class="ml-error">Script perbandingan belum tersedia pada checkout ML aktif.</p>{% endif %}
+      <button class="button" id="comparison-start" type="submit" {{ 'disabled' if not script_exists or job.busy }}>Jalankan perbandingan</button>
+      <p id="comparison-message" class="ml-message" role="status" aria-live="polite">{{ job.error|default('') }}</p>
+      <noscript><p class="muted">Aktifkan JavaScript untuk menjalankan eksperimen. Hasil yang sudah tersimpan tetap dapat dibaca.</p></noscript>
+    </form>
+  </section>
+  <section class="panel" aria-labelledby="comparison-method-title">
+    <div class="panel-heading"><div><h2 id="comparison-method-title">Metode pengukuran</h2><p>Status eksekusi terbaru</p></div>
+      <span class="badge {{ 'error' if job.status == 'failed' else 'success' if job.status == 'completed' else 'pending' }}" id="comparison-status" role="status" aria-live="polite">{{ labels.get(job.status, job.status) }}</span>
+    </div>
+    <div class="comparison-method">
+      <ol>
+        <li>Satu snapshot database dibaca tanpa menyimpan perubahan.</li>
+        <li>Sampel kecil menjadi bagian dari sampel besar pada setiap pengulangan.</li>
+        <li>Model dimuat dan dipanaskan sebelum waktu eksperimen dihitung.</li>
+        <li>Hasil dan indeks percobaan disimpan per run.</li>
+      </ol>
+      <p>Waktu dapat dipengaruhi beban komputer. Hindari pekerjaan berat lain selama pengukuran.</p>
+      <p>Top-5 overlap mengukur kestabilan terhadap sampel terbesar, bukan ketepatan rekomendasi.</p>
+    </div>
+  </section>
+</div>
+{% endif %}
+<section class="panel latest" aria-labelledby="comparison-results-title">
+  <div class="panel-heading">
+    <div><h2 id="comparison-results-title">Hasil perbandingan{% if result %}: {{ result.query }}{% endif %}</h2>
+      {% if result %}<p>Eksperimen selesai {{ completed_label }}. Rata-rata dan simpangan baku dari {{ result.repeats }} pengulangan. Seed awal {{ result.seed }}.</p>{% endif %}
+    </div>
+    {% if result %}<div class="heading-actions"><a class="button secondary" href="/admin/ml/compare/reports/{{ run_id }}/csv">Unduh CSV</a><a class="button secondary" href="/admin/ml/compare/reports/{{ run_id }}/json">Unduh JSON</a></div>{% endif %}
+  </div>
+  {% if result %}
+  <p class="table-hint">Geser tabel ke samping untuk melihat semua metrik.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Perbandingan ukuran sampel">
+    <table class="comparison-table">
+      <thead><tr><th scope="col">Ulasan</th><th scope="col">Kafe</th><th scope="col">ABSA (s)</th><th scope="col">SBERT (s)</th><th scope="col">Total (s)</th><th scope="col">Cakupan aspek</th><th scope="col">Top-5 overlap</th></tr></thead>
+      <tbody>{% for row in result.summary %}<tr>
+        <th scope="row">{{ row.reviews }}</th><td>{{ '%.1f'|format(row.cafes_mean) }}</td>
+        <td>{{ '%.4f'|format(row.absa_seconds_mean) }} <span class="muted">± {{ '%.4f'|format(row.absa_seconds_std) }}</span></td>
+        <td>{{ '%.3f'|format(row.sbert_seconds_mean) }} <span class="muted">± {{ '%.3f'|format(row.sbert_seconds_std) }}</span></td>
+        <td>{{ '%.3f'|format(row.total_seconds_mean) }} <span class="muted">± {{ '%.3f'|format(row.total_seconds_std) }}</span></td>
+        <td>{{ '%.1f'|format(row.aspect_coverage_mean * 100) }}%</td>
+        <td>{% if row.reviews == result.sizes[-1] %}Referensi{% elif row.top5_jaccard_mean is not none %}{{ '%.1f'|format(row.top5_jaccard_mean * 100) }}%{% else %}Tidak tersedia{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="comparison-chart" role="img" aria-label="Grafik rata-rata waktu total per ukuran sampel">
+    {% for row in result.summary %}<div class="comparison-bar-row">
+      <span>{{ row.reviews }} ulasan</span><meter min="0" max="{{ max_total or 1 }}" value="{{ row.total_seconds_mean }}" aria-label="{{ row.reviews }} ulasan, {{ '%.3f'|format(row.total_seconds_mean) }} detik">{{ row.total_seconds_mean }}</meter><strong>{{ '%.3f'|format(row.total_seconds_mean) }} s</strong>
+    </div>{% endfor %}
+  </div>
+  <div class="comparison-method">
+    <p>Cakupan aspek adalah proporsi review yang memunculkan sedikitnya satu aspek. Total juga mencakup penyusunan dokumen, query, dan penyimpanan indeks percobaan.</p>
+    <p>Dokumen SBERT memakai maksimal delapan kutipan lebih dari 15 karakter per kafe. Profil aspek tetap dihitung dari semua ulasan sampel.</p>
+    <p>Fingerprint snapshot: <code class="comparison-hash">{{ result.snapshot_sha256 }}</code></p>
+  </div>
+  <details class="comparison-details"><summary>Distribusi hasil aspek dan ranking tiap pengulangan</summary>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Distribusi hasil aspek">
+      <table><thead><tr><th scope="col">Ulasan</th><th scope="col">Aspek positif</th><th scope="col">Aspek negatif</th><th scope="col">Aspek netral</th><th scope="col">Kutipan SBERT</th></tr></thead>
+      <tbody>{% for row in result.summary %}<tr><th scope="row">{{ row.reviews }}</th><td>{{ '%.1f'|format(row.sentiments_mean.positive) }}</td><td>{{ '%.1f'|format(row.sentiments_mean.negative) }}</td><td>{{ '%.1f'|format(row.sentiments_mean.neutral) }}</td><td>{{ '%.1f'|format(row.quoted_reviews_mean) }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% for trial in result.trials %}<div class="comparison-ranking"><h3>{{ trial.reviews }} ulasan, pengulangan {{ trial.repeat }}</h3><ol>{% for cafe in trial.ranking %}<li>{{ cafe.name }} <span class="muted">(cosine {{ '%.3f'|format(cafe.similarity) }})</span></li>{% endfor %}</ol></div>{% endfor %}
+  </details>
+  {% else %}
+    <div class="empty">{% if demo %}Belum ada hasil untuk ditampilkan. Jalankan perbandingan dari backend yang terhubung ke database untuk membuat laporan.{% elif job.busy %}Eksperimen sedang berjalan. Hasil akan ditampilkan setelah seluruh sampel selesai.{% elif job.status == 'failed' %}Eksperimen belum selesai. Periksa log dan jalankan kembali setelah penyebabnya diperbaiki.{% else %}Belum ada hasil pengukuran. Tentukan ukuran sampel lalu jalankan perbandingan.{% endif %}</div>
+  {% endif %}
+</section>
+{% if not demo %}
+<section class="panel latest">
+  <div class="panel-heading"><div><h2>Log eksperimen terbaru</h2><p>Diperbarui saat proses berjalan.</p></div><button class="button secondary" id="comparison-refresh" type="button">Perbarui status</button></div>
+  <pre id="comparison-log" class="ml-log" tabindex="0" aria-label="Log perbandingan ML">{{ job.log|default('') or 'Belum ada log eksperimen.' }}</pre>
+</section>
+{% endif %}
+<section class="panel latest">
+  <div class="panel-heading"><div><h2>Riwayat hasil</h2><p>Sepuluh eksperimen selesai terbaru.</p></div></div>
+  {% if history %}<p class="table-hint">Geser tabel ke samping untuk melihat waktu dan tautan hasil.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Riwayat eksperimen"><table><thead><tr><th scope="col">Sampel</th><th scope="col">Query</th><th scope="col">Selesai (WIB)</th><th scope="col">Hasil</th></tr></thead><tbody>
+    {% for item in history %}<tr><td>{{ item.sizes|join(', ') }}</td><td>{{ item.query }}</td><td>{{ item.completed_label }}</td><td><a class="text-link comparison-history-link" href="/admin/ml/compare?run={{ item.run_id }}">Lihat hasil</a></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="empty">Belum ada eksperimen selesai.</p>{% endif %}
+</section>
+{% if not demo %}
+<script type="application/json" id="comparison-initial">{{ {'job':job,'demo':demo|default(false),'script_exists':script_exists,'viewed_run_id':viewed_run_id}|tojson }}</script>
+<script src="/static/comparison.js" defer></script>
+{% endif %}
+{% endblock %}
