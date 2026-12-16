@@ -64,6 +64,8 @@ async def update_cafe(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
+    if payload.notification_promo is not None:
+        update_data["notification_promo"] = payload.notification_promo.model_dump(mode="json")
     for field, value in update_data.items():
         setattr(cafe, field, value)
 

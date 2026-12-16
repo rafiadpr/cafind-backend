@@ -304,8 +304,17 @@ async def get_reviews(
     )
 
 
+def _eligible_review_date(now: datetime, years: int):
+    # Legacy imports used the insertion time as the publication timestamp.
+    return (
+        Review.published_at.between(review_cutoff(now, years), now),
+        func.abs(extract("epoch", Review.published_at - Review.created_at)) >= 1,
+    )
+
+
 async def semantic_search(
     db: AsyncSession, query: str, limit: int = 15, *, review_max_age_years: int = 2,
+    ranking_scores: dict[uuid.UUID, float] | None = None,
 ) -> SearchResponse:
     intent = analyze_search_query(query)
     if not intent.text:
@@ -324,12 +333,11 @@ async def semantic_search(
     if not matches and review_patterns:
         group_patterns = review_group_patterns(intent)
         now = datetime.now(timezone.utc)
-        cutoff = review_cutoff(now, review_max_age_years)
         review_text = func.coalesce(func.nullif(func.btrim(Review.raw_text), ""), Review.text)
         reviews = await db.stream(
             select(Review.cafe_id, review_text, Review.published_at)
             .where(
-                Review.published_at.between(cutoff, now),
+                *_eligible_review_date(now, review_max_age_years),
                 *(review_text.op("~*")(pattern) for pattern in review_patterns),
             )
             .order_by(Review.published_at.desc(), Review.id)
@@ -347,9 +355,9 @@ async def semantic_search(
         finally:
             await reviews.close()
 
-    def evidence_priority(cafe_id: uuid.UUID) -> tuple[int, int]:
+    def evidence_priority(cafe_id: uuid.UUID) -> tuple[int, float]:
         kind, _, published_at = matches[cafe_id]
-        return REVIEW_PRIORITY[kind], -published_at.date().toordinal() if published_at else 0
+        return REVIEW_PRIORITY[kind], -published_at.timestamp() if published_at else 0
 
     scores: dict[uuid.UUID, float] = {}
     priorities = {cafe_id: evidence_priority(cafe_id) for cafe_id in matches}
@@ -362,6 +370,9 @@ async def semantic_search(
             scores = {uuid.UUID(item["cafe_id"]): item["similarity_score"] for item in ranked}
         except Exception as error:
             logger.warning("Semantic ranking unavailable; using search evidence (%s)", type(error).__name__)
+
+    if ranking_scores is not None:
+        ranking_scores.update(scores)
 
     ranked_ids = sorted(
         matches,
@@ -419,10 +430,7 @@ async def recommend_cafes(
     reviews = await db.stream(
         select(Review.cafe_id, body, Review.published_at, aspect_tags.c.aspects)
         .outerjoin(aspect_tags, aspect_tags.c.review_id == Review.id)
-        .where(
-            Review.published_at.between(review_cutoff(now, review_max_age_years), now),
-            func.abs(extract("epoch", Review.published_at - Review.created_at)) >= 1,
-        )
+        .where(*_eligible_review_date(now, review_max_age_years))
         .order_by(Review.published_at.desc(), Review.id)
     )
     matches: dict[uuid.UUID, dict[str, tuple[RecommendEvidence, bool]]] = defaultdict(dict)
@@ -431,7 +439,7 @@ async def recommend_cafes(
             for label, criterion in criteria.items():
                 previous = matches.get(cafe_id, {}).get(label)
                 has_aspect = criterion.aspect in (tagged_aspects or ())
-                if previous and (previous[0].published_at.date() > published_at.date() or previous[1] or not has_aspect):
+                if previous and (previous[0].published_at > published_at or previous[1] or not has_aspect):
                     continue
                 excerpt = criterion.excerpt(text)
                 if excerpt:

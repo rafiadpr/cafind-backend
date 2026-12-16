@@ -18,13 +18,11 @@ class Criterion:
         return match[1] if match and match[0] == "review" else None
 
 
+_SHARED_ASPECTS = {
+    "wifi cepat": AspectEnum.facility, "wifi tidak lambat": AspectEnum.facility,
+    "meja luas": AspectEnum.facility, "harga murah": AspectEnum.price,
+}
 _FILTERS = {
-    "wifi cepat": (AspectEnum.facility,
-        r"\b(?:wi[- ]?fi|internet)(?:nya)?(?:\s+(?:di sini|di situ|di sana|cukup|sangat|lumayan|juga|yang)){0,3}"
-        r"\s+(?:cepat|kencang|kenceng|ngebut|fast)\b|\b(?:fast|kencang|cepat)\s+wi[- ]?fi\b"),
-    "harga murah": (AspectEnum.price,
-        r"\b(?:harga(?:nya)?|prices?)(?:\s+(?:menu|makanan|dan|minuman(?:nya)?|kopi(?:nya)?|di sini|cukup|sangat|lumayan|juga|yang)){0,5}"
-        r"\s+(?:murah|terjangkau|ramah(?: di)? kantong|bersahabat|affordable)\b|\b(?:murah meriah|ramah(?: di)? kantong)\b"),
     "suasana nyaman": (AspectEnum.ambience, r"\b(?:suasana(?:nya)?|tempat(?:nya)?)\s+(?:(?:sangat|cukup|yang)\s+)?(?:nyaman|cozy)\b"),
     "kopi enak": (AspectEnum.food_beverage, r"\b(?:kopi|coffee)(?:nya)?\s+(?:(?:juga|cukup|yang|sangat)\s+)?(?:enak|nikmat|mantap)\b"),
     "makanan enak": (AspectEnum.food_beverage, r"\b(?:makanan|menu)(?:nya)?\s+(?:(?:juga|cukup|yang|sangat)\s+)?(?:enak|lezat|nikmat)\b"),
@@ -42,10 +40,10 @@ _ASPECT_QUERIES = {
 
 
 def compile_criterion(label: str) -> Criterion:
-    normalized = " ".join(label.casefold().replace("wi-fi", "wifi").split())
+    normalized = " ".join(label.casefold().replace("wi-fi", "wifi").replace("wi fi", "wifi").split())
     query = _ASPECT_QUERIES.get(normalized, normalized)
     intent = analyze_search_query(query)
     if query in _FILTERS:
         aspect, pattern = _FILTERS[query]
         return Criterion(intent, (re.compile(pattern, re.IGNORECASE),), aspect)
-    return Criterion(intent, review_group_patterns(intent), None)
+    return Criterion(intent, review_group_patterns(intent), _SHARED_ASPECTS.get(query))
