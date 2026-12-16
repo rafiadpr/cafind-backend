@@ -29,3 +29,11 @@ class RecommendFilterTests(unittest.TestCase):
         self.assertEqual(RecommendRequest(aspects=["wifi cepat"], review_max_age_years=1).review_max_age_years, 1)
         with self.assertRaises(ValidationError):
             RecommendRequest(aspects=["wifi cepat"], review_max_age_years=3)
+
+    def test_explicit_negated_slow_wifi_does_not_prove_fast_wifi(self):
+        self.assertIsNone(compile_criterion("wifi cepat").excerpt("Wifinya tidak lambat"))
+        self.assertEqual(
+            compile_criterion("Wi-Fi tidak lambat").excerpt("Wifinya tidak lambat"),
+            "Wifinya tidak lambat",
+        )
+        self.assertIsNone(compile_criterion("meja luas").excerpt("Meja sempit dan parkiran luas"))
