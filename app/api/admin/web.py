@@ -1,21 +1,24 @@
 from pathlib import Path
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from fastapi import APIRouter, Request, Depends, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload, joinedload, noload, load_only
 
 from app.db.database import get_db
 from app.db.models import Cafe, Review
+from app.schemas.cafe import CafeNotificationPromo
 from app.services.review_pagination import pagination_context
 
 # Define the router and point Jinja2 to our templates directory
 router = APIRouter(prefix="/admin", tags=["Admin Web"])
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "templates" / "admin"))
+WIB = timezone(timedelta(hours=7))
 
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
@@ -42,13 +45,43 @@ async def dashboard(request: Request, db: AsyncSession = Depends(get_db)):
 @router.get("/cafes", response_class=HTMLResponse)
 async def admin_cafes_page(request: Request, db: AsyncSession = Depends(get_db)):
     """Render the Cafes management page."""
+    return await _render_cafes(request, db)
+
+
+def _promo_form_values(promo: dict[str, str] | None) -> dict[str, str]:
+    if not promo:
+        return {"promo_summary": "", "promo_source_url": "", "promo_ends_at": ""}
+
+    ends_at = datetime.fromisoformat(promo["ends_at"]).astimezone(WIB)
+    return {
+        "promo_summary": promo["summary"],
+        "promo_source_url": promo["source_url"],
+        "promo_ends_at": ends_at.strftime("%Y-%m-%dT%H:%M"),
+    }
+
+
+async def _render_cafes(
+    request: Request,
+    db: AsyncSession,
+    *,
+    edit_cafe_id: uuid.UUID | None = None,
+    edit_values: dict | None = None,
+    edit_error: str | None = None,
+):
     result = await db.execute(select(Cafe).order_by(Cafe.name))
     cafes = result.scalars().all()
     return templates.TemplateResponse(
-        request=request, 
-        name="cafes.html", 
-        context={"cafes": cafes}
-)
+        request=request,
+        name="cafes.html",
+        context={
+            "cafes": cafes,
+            "promo_forms": {cafe.id: _promo_form_values(cafe.notification_promo) for cafe in cafes},
+            "edit_cafe_id": edit_cafe_id,
+            "edit_values": edit_values,
+            "edit_error": edit_error,
+        },
+        status_code=422 if edit_error else 200,
+    )
 
 
 @router.post("/cafes/create")
@@ -76,22 +109,67 @@ async def create_cafe(
 
 @router.post("/cafes/{cafe_id}/edit")
 async def edit_cafe(
+    request: Request,
     cafe_id: uuid.UUID,
     name: str = Form(...),
     address: str = Form(...),
     latitude: float = Form(0.0),
     longitude: float = Form(0.0),
+    promo_summary: str = Form(""),
+    promo_source_url: str = Form(""),
+    promo_ends_at: str = Form(""),
+    remove_promo: bool = Form(False),
     db: AsyncSession = Depends(get_db)
 ):
     """Handle the 'Edit Cafe' form submission."""
     cafe = await db.get(Cafe, cafe_id)
-    if cafe:
-        cafe.name = name
-        cafe.address = address
-        cafe.latitude = latitude
-        cafe.longitude = longitude
-        await db.commit()
+    if cafe is None:
+        return RedirectResponse(url="/admin/cafes", status_code=303)
+
+    fields = {"name": name, "address": address, "latitude": latitude, "longitude": longitude}
+    promo_fields = {
+        "promo_summary": promo_summary.strip(),
+        "promo_source_url": promo_source_url.strip(),
+        "promo_ends_at": promo_ends_at.strip(),
+    }
+    if remove_promo:
+        cafe.notification_promo = None
+    elif any(promo_fields.values()) and promo_fields != _promo_form_values(cafe.notification_promo):
+        try:
+            cafe.notification_promo = _parse_promo(promo_fields)
+        except ValueError as error:
+            return await _render_cafes(
+                request, db,
+                edit_cafe_id=cafe_id,
+                edit_values={**fields, **promo_fields},
+                edit_error=str(error),
+            )
+
+    for field, value in fields.items():
+        setattr(cafe, field, value)
+    await db.commit()
     return RedirectResponse(url="/admin/cafes", status_code=303)
+
+
+def _parse_promo(fields: dict[str, str]) -> dict[str, str]:
+    if not all(fields.values()):
+        raise ValueError("Lengkapi ringkasan promo, tautan sumber, dan tanggal kedaluwarsa.")
+    if len(fields["promo_summary"]) > 100:
+        raise ValueError("Ringkasan promo terlalu panjang. Gunakan maksimal 100 karakter.")
+
+    try:
+        ends_at = datetime.strptime(fields["promo_ends_at"], "%Y-%m-%dT%H:%M").replace(tzinfo=WIB)
+    except ValueError as error:
+        raise ValueError("Pilih tanggal dan jam kedaluwarsa yang valid.") from error
+
+    try:
+        return CafeNotificationPromo(
+            summary=fields["promo_summary"],
+            source_url=fields["promo_source_url"],
+            ends_at=ends_at,
+        ).model_dump(mode="json")
+    except ValidationError as error:
+        raise ValueError("Masukkan tautan sumber yang valid dan diawali https:// atau http://.") from error
 
 
 @router.post("/cafes/{cafe_id}/delete")

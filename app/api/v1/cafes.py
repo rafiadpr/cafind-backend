@@ -7,17 +7,19 @@ GET  /api/v1/cafes/{cafe_id} — Single cafe detail
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
 from app.schemas.cafe import (
     CafeDetailSchema,
     CafeListResponse,
+    CafeNotificationRequest,
+    CafeNotificationSuggestion,
     VibeSearchRequest,
     VibeSearchResponse,
 )
-from app.services import cafe_service
+from app.services import cafe_notifications, cafe_service
 
 router = APIRouter(prefix="/cafes", tags=["Cafes"])
 
@@ -30,6 +32,16 @@ async def list_cafes(
     return await cafe_service.get_cafes(
         db, page=params.page, limit=params.limit, shuffle=params.random_order
     )
+
+
+@router.post("/notification-suggestion", response_model=CafeNotificationSuggestion | None)
+async def get_notification_suggestion(
+    body: CafeNotificationRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> CafeNotificationSuggestion | None:
+    response.headers["Cache-Control"] = "no-store"
+    return await cafe_notifications.suggest(db, body)
 
 
 @router.get("/{cafe_id}", response_model=CafeDetailSchema)

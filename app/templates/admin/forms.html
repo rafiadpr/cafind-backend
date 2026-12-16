@@ -1,17 +1,40 @@
-{% macro cafe_form(cafe=none, demo=false) %}
-{% set key = cafe.id if cafe else 'new' %}<dialog id="cafe-{{ key }}" aria-labelledby="cafe-title-{{ key }}">
+{% macro cafe_form(cafe=none, demo=false, promo=none, edit_values=none, edit_error=none) %}
+{% set key = cafe.id if cafe else 'new' %}
+{% set values = edit_values if edit_values else cafe %}
+<dialog id="cafe-{{ key }}" aria-labelledby="cafe-title-{{ key }}"{% if edit_error %} data-reopen-dialog{% endif %}>
     <form action="/admin/cafes/{{ (cafe.id|string + '/edit') if cafe else 'create' }}" method="post">
         <div class="dialog-heading">
             <div>
                 <h2 id="cafe-title-{{ key }}">{{ 'Edit kafe' if cafe else 'Tambah kafe baru' }}</h2>
             </div><button type="button" class="icon-button" data-close aria-label="Tutup">Tutup</button>
-        </div><p class="form-note">Semua kolom wajib diisi.</p><label>Nama kafe<input name="name" maxlength="255" value="{{ cafe.name if cafe else '' }}"
+        </div>
+        {% if edit_error %}<p class="ml-error" role="alert">{{ edit_error }}</p>{% endif %}
+        <label>Nama kafe<input name="name" maxlength="255" value="{{ values.name if values else '' }}"
                 required></label><label>Alamat<textarea name="address" rows="3"
-                required>{{ cafe.address if cafe else '' }}</textarea></label>
+                required>{{ values.address if values else '' }}</textarea></label>
         <div class="form-grid"><label>Latitude<input type="number" step="any" min="-90" max="90" name="latitude"
-                    value="{{ cafe.latitude if cafe else 0 }}" required></label><label>Longitude<input type="number"
-                    step="any" min="-180" max="180" name="longitude" value="{{ cafe.longitude if cafe else 0 }}"
+                    value="{{ values.latitude if values else 0 }}" required></label><label>Longitude<input type="number"
+                    step="any" min="-180" max="180" name="longitude" value="{{ values.longitude if values else 0 }}"
                     required></label></div>
+        {% if cafe and not demo %}
+        <fieldset class="promo-fields">
+            <legend>Promo notifikasi</legend>
+            <label>Ringkasan promo
+                <input name="promo_summary" maxlength="100" value="{{ promo.promo_summary }}">
+            </label>
+            <label>Tautan sumber resmi
+                <input name="promo_source_url" type="url" value="{{ promo.promo_source_url }}">
+            </label>
+            <label>Tanggal dan jam kedaluwarsa (WIB)
+                <input name="promo_ends_at" type="datetime-local" value="{{ promo.promo_ends_at }}">
+            </label>
+            {% if cafe.notification_promo %}
+            <label class="promo-remove"><input type="checkbox" name="remove_promo" value="true">
+                Hapus promo dari rekomendasi berikutnya
+            </label>
+            {% endif %}
+        </fieldset>
+        {% endif %}
         <div class="dialog-actions"><button type="button" class="button secondary" data-close>Batal</button><button
                 class="button" {{ 'disabled' if demo }}>Simpan kafe</button></div>
     </form>

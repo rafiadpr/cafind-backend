@@ -7,7 +7,7 @@ are missing — fail-fast is intentional.
 """
 
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
@@ -29,12 +29,16 @@ class Settings(BaseSettings):
     # ── Admin Security ────────────────────────────────────────────────────────
     # Sent by the Playwright scraper in the X-API-Key header.
     ADMIN_API_KEY: str
+    FCM_PROJECT_ID: Optional[str] = None
+    FCM_DEMO_DEVICE_TOKEN: Optional[SecretStr] = None
+    FCM_ACCESS_TOKEN: Optional[SecretStr] = None
 
     # ── Application ───────────────────────────────────────────────────────────
     APP_ENV: str = "development"
     PORT: int = 8000
     # Optional interpreter with machine_learning/requirements.txt installed.
     ML_PYTHON: Optional[str] = None
+    ML_EVALUATION_DATA_DIR: Optional[str] = None
 
     # ── CORS ──────────────────────────────────────────────────────────────────
     # Accepts "*" (wildcard) or a comma-separated list of origins.
