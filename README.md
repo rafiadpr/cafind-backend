@@ -32,6 +32,35 @@ For semantic search, run the [ML database pipeline](../cafind-machine-learning/R
 after loading cafe and review data, or restore an index built from the same
 database snapshot. Use demo mode if you only need to show the dashboard.
 
+## Notification promos
+
+In the live dashboard at `http://127.0.0.1:8002/admin/cafes`, sign in as
+`admin` with the backend's `ADMIN_API_KEY`. Select **Edit** on a cafe and
+fill in **Promo notifikasi** with a short summary, the official source URL,
+and the expiration date and time in WIB. Save to make the promo eligible for
+mobile recommendations. To withdraw it, select **Hapus promo dari rekomendasi
+berikutnya** and save.
+
+Run this backend's Alembic migrations before starting it. The same promo can
+also be managed through `PATCH /api/admin/cafes/{cafe_id}` using `X-API-Key`.
+Mobile clients request a nearby notification through
+`POST /api/v1/cafes/notification-suggestion`.
+
+### Send a push notification from the dashboard
+
+Set `FCM_PROJECT_ID` in the backend environment and configure Google
+Application Default Credentials with permission to send FCM messages for that
+project. For a short local test, `FCM_ACCESS_TOKEN` can hold a short-lived OAuth
+access token. Keep credentials out of the repository.
+
+With Cafind installed on the Android phone, open **Profil → Pengaturan →
+Salin token FCM** in the debug build and grant notification permission.
+Open `/admin/notifications`, select a cafe, fill the title and message, and
+paste the device token. Set `FCM_DEMO_DEVICE_TOKEN` in the backend environment
+and restart it to use that device for each dashboard send without pasting its
+token again. The message carries the cafe ID so that tapping it opens the
+associated detail screen.
+
 ## Structure
 
 - `app/api/`: API routes and request handling.
@@ -85,3 +114,29 @@ On Windows, run `.\start.ps1` and open `http://127.0.0.1:8002/admin/ml/dataset`
 for the configured PostgreSQL dataset. Run `.\start.ps1 -Demo` for example data
 when PostgreSQL is unavailable. In both modes, `/admin/ml/compare` can display
 completed reports already saved in `.runtime/ml-comparisons/runs`.
+
+## Demonstrasi Machine Learning
+
+Jalankan `.\start.ps1`, buka `http://127.0.0.1:8002/admin/ml/analysis`, lalu
+masuk sebagai `admin` dengan `ADMIN_API_KEY` dari `.env`. Sidebar membuka
+Scraping data, Preprocessing, ABSA & SBERT, Evaluasi model, dan Komparasi metode.
+
+- Siapkan CSV di `../cafind-machine-learning/data/raw` dan indeks yang sudah ada
+  di `data/processed` pada repo tersebut. Semantic Search dan ABSA Filter
+  membaca PostgreSQL dari konfigurasi backend. SBERT memakai model pralatih
+  lokal yang sama dengan indeks.
+- Scraper otomatis memakai `../cafind-machine-learning/.venv` jika tersedia.
+  Atur `ML_PYTHON` di `.env` jika ingin memakai interpreter lain. Scraper
+  memerlukan Playwright, sedangkan evaluasi memerlukan openpyxl. Untuk pilihan
+  Chromium, jalankan `python -m playwright install chromium` dari lingkungan ML.
+- Jika Google Maps meminta login, buka profil khusus scraper dari repo ML
+  dengan `python scripts/scraper.py --login-only --browser chrome`. Masuk di
+  Chrome, periksa akses ulasan, tutup jendela profil, lalu tekan Enter. Pilih
+  Google Chrome dan Tampilkan jendela browser di formulir Scraping data.
+  Jendela terbuka di komputer backend dan akan ditutup saat proses selesai.
+- Evaluasi mencari `dataset-validasi-absa-f3-cafind.csv` dan
+  `hasil-evaluasi-absa-f4-cafind.xlsx` di `../pbl-sem-5_kel-2/docs/Milestone 2/Output`.
+  Atur `ML_EVALUATION_DATA_DIR` di `.env` jika disimpan di folder lain.
+- Hasil scraper dan evaluasi ulang tersimpan di `.runtime/ml-scraping/runs`
+  dan `.runtime/ml-evaluation/runs`. Scraper meneruskan `--no-backend`.
+  Evaluasi membaca label dan CSV, lalu menulis laporan JSON.
