@@ -1,0 +1,44 @@
+{% extends "ml_demo_base.html" %}
+{% from "ml_report_macros.html" import notebook_tables, notebook_chart %}
+{% set title = "Komparasi metode" %}
+{% set subtitle = "Hasil eksperimen berdasarkan bagian komparasi pada notebook Cafind Colab." %}
+{% block lab %}
+{% if notebook %}
+<p>Arsip keluaran <code>{{ notebook.sources | sort | join(', ') }}</code>. Jika keluaran Colab kosong, dashboard membaca keluaran notebook lokal pada sel yang kodenya sama.</p>
+<section class="panel ml-section">
+  <h2>ABSA, SBERT, dan rekomendasi gabungan</h2>
+  {% if notebook.query %}<p>Kueri demo “{{ notebook.query }}”.</p>{% endif %}
+  <p>Eksperimen lama mengurutkan kafe dengan skor ABSA, kosinus SBERT, atau skor gabungan (35% ABSA + 35% SBERT + 20% kategori + 10% rating). Pada skor gabungan, nilai SBERT yang hilang diisi dengan 0,4 sesuai notebook.</p>
+  {{ notebook_tables(notebook.variants, 'Peringkat per metode') }}
+  {{ notebook_chart(notebook.variants, 'Jaccard menunjukkan proporsi kafe yang sama di antara daftar sepuluh teratas. Nilai 1 berarti kedua daftar berisi set kafe yang sama.') }}
+  <details><summary>Bobot dan skor per kafe</summary>
+    {{ notebook_tables(notebook.recommendation, 'Komponen skor gabungan') }}
+    {{ notebook_chart(notebook.recommendation, 'Setiap warna menunjukkan kontribusi satu komponen pada skor gabungan.') }}
+  </details>
+  {% if notebook.variants.tables and notebook.variants.tables[0] | length > 1 %}
+    {% set top = notebook.variants.tables[0][1] %}
+    <p>Untuk kueri ini, peringkat pertama masing-masing adalah {{ top[1] }} (ABSA), {{ top[2] }} (SBERT), dan {{ top[3] }} (gabungan).</p>
+  {% endif %}
+  <p>Di aplikasi, Semantic Search memakai bukti nama atau ulasan. ABSA Filter mengurutkan berdasarkan kriteria dan tanggal bukti. <a class="text-link" href="/admin/ml/analysis#search-heading">Coba pencarian aplikasi</a></p>
+</section>
+<section id="retrieval" class="panel ml-section">
+  <h2>SBERT dan TF-IDF untuk pencarian</h2>
+  <p>Eksperimen pencarian memakai korpus yang sama dan anotasi relevansi draf untuk 16 kueri. Precision@5 menghitung porsi hasil paling relevan, sedangkan nDCG@5 memberi bobot lebih pada posisi atas.</p>
+  {{ notebook_tables(notebook.retrieval, 'Metrik pencarian') }}
+  {{ notebook_chart(notebook.retrieval, 'Batang membandingkan rata-rata Precision@5 dan nDCG@5 pada tiap kelompok kueri.') }}
+  {% if notebook.retrieval.tables %}
+  <p>Pada arsip ini TF-IDF unggul dalam kedua rata-rata keseluruhan. SBERT unggul dalam kedua metrik pada kelompok kueri bahasa sehari-hari.</p>
+  {% endif %}
+</section>
+<section class="panel ml-section">
+  <h2>Naive Bayes, SVM linear, dan kelas mayoritas</h2>
+  <p>Eksperimen klasifikasi memakai 54 pasangan latih dan 46 pasangan uji berlabel polaritas pada aspek yang hadir. Baseline selalu menebak kelas yang paling sering muncul pada data latih.</p>
+  {{ notebook_tables(notebook.classification, 'Metrik klasifikasi') }}
+  {{ notebook_chart(notebook.classification, 'Batang menunjukkan akurasi dan Macro-F1 keseluruhan, lalu Macro-F1 untuk setiap aspek.') }}
+  {{ notebook_chart(notebook.matrices, 'Confusion matrix Naive Bayes dan SVM linear. Baris menunjukkan label acuan dan kolom menunjukkan prediksi.') }}
+  {% if notebook.classification.tables %}
+  <p>SVM linear memperoleh Macro-F1 keseluruhan tertinggi pada set uji ini. Naive Bayes menyamai baseline kelas mayoritas pada akurasi dan Macro-F1.</p>
+  {% endif %}
+</section>
+{% else %}<p class="empty">Keluaran notebook belum tersedia. Periksa berkas Colab di folder <code>notebooks</code> pada repo ML.</p>{% endif %}
+{% endblock %}

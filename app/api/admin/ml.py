@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.admin.ml_demo import router as demo_router
 from app.api.admin.web import templates
 from app.config import get_settings
 from app.db.database import get_db
@@ -19,6 +20,7 @@ from app.services.ml_jobs import JobBusy, jobs
 from app.services.review_pagination import pagination_context
 
 router = APIRouter(prefix='/admin/ml', tags=['Admin ML'])
+router.include_router(demo_router)
 
 
 def artifact_info():

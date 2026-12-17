@@ -67,6 +67,23 @@ class ComparisonAPITests(unittest.TestCase):
             self.assertNotIn('shell',popen.call_args.kwargs)
             self.assertEqual(manager.snapshot()['status'],'completed')
 
+    def test_supervisor_exit_before_start_releases_job_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manager = MLJobs(directory, Path(__file__))
+            manager.lock_file.write_text('running', encoding='utf-8')
+            write_state(manager.state_file, {'id': 'current', 'status': 'queued'})
+            supervisor = Mock()
+            supervisor.wait.return_value = 1
+
+            manager._watch_supervisor(supervisor, 'previous')
+            self.assertTrue(manager.snapshot()['busy'])
+            manager._watch_supervisor(supervisor, 'current')
+
+            state = manager.snapshot()
+            self.assertEqual(state['status'], 'failed')
+            self.assertEqual(state['exit_code'], 1)
+            self.assertFalse(state['busy'])
+
     def test_state_retries_when_a_reader_blocks_replacement(self):
         replace = os.replace
         with tempfile.TemporaryDirectory() as directory:

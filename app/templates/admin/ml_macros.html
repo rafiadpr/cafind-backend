@@ -1,0 +1,51 @@
+{% macro table(headers, rows, label) %}
+<div class="table-scroll" role="region" aria-label="{{ label }}" tabindex="0">
+  <table><thead><tr>{% for heading in headers %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro matrix(labels, cells, label) %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+  <table class="ml-matrix"><caption>{{ label }}. Baris = acuan, kolom = prediksi.</caption>
+  <thead><tr><th scope="col">Acuan / prediksi</th>{% for name in labels %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in cells %}<tr><th scope="row">{{ labels[loop.index0] }}</th>
+    {% set actual = loop.index0 %}{% for value in row %}<td{% if loop.index0 == actual %} class="ml-diagonal"{% endif %}>{{ value }}</td>{% endfor %}
+  </tr>{% endfor %}</tbody></table>
+</div>
+{% endmacro %}
+
+{% macro review_form(examples, mode) %}
+<form class="ml-controls" action="/admin/ml/analysis/review" method="post" data-fragment="review-result">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  <label for="review-example">Contoh ulasan</label>
+  <select id="review-example" data-review-example>
+    <option value="">Pilih contoh</option>
+    {% for label, example in examples.items() %}<option value="{{ example }}">{{ label }}</option>{% endfor %}
+  </select>
+  <label for="review-text">Teks ulasan</label>
+  <textarea id="review-text" name="text" rows="3" maxlength="4000" required>{{ examples['Negasi'] }}</textarea>
+  <button class="button" type="submit">{{ 'Lihat tahapan' if mode == 'preprocessing' else 'Analisis ulasan' }}</button>
+  <p role="status" class="ml-message"></p>
+</form>
+<div id="review-result" class="ml-result" aria-live="polite"></div>
+{% endmacro %}
+
+{% macro job_panel(job, type, date_label) %}
+  <div data-job="{{ type }}" data-busy="{{ 'true' if job.busy else 'false' }}">
+    {% set state = {'idle':'Belum dijalankan', 'queued':'Menunggu', 'running':'Sedang berjalan', 'completed':'Selesai', 'failed':'Gagal'} %}
+    <p class="ml-job-status" role="status">
+      <strong>Status</strong> <span data-job-status>{{ state.get(job.status, job.status) }}</span>
+      <span data-job-started>{% if job.started_at %} · Mulai {{ date_label(job.started_at) }}{% endif %}</span>
+    </p>
+    <div class="heading-actions" data-job-result {% if job.status != 'completed' and (job.status != 'failed' or type == 'evaluation') %}hidden{% endif %}>
+      {% if type == 'scraping' %}<a class="text-link" href="/admin/ml/scraping?source=latest">Lihat hasil proses terakhir</a>
+      {% else %}<a class="text-link" href="/admin/ml/evaluation?run={{ job.id }}#latest-evaluation">Muat hasil evaluasi terbaru</a>{% endif %}
+    </div>
+    <details {% if job.busy or job.status == 'failed' %}open{% endif %}>
+      <summary>Log proses</summary>
+      <pre class="ml-log" data-job-log tabindex="0">{{ job.log or job.error or 'Belum ada log.' }}</pre>
+    </details>
+  </div>
+{% endmacro %}
