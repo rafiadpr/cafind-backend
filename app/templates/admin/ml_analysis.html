@@ -1,0 +1,35 @@
+{% extends "ml_demo_base.html" %}
+{% from "ml_macros.html" import review_form %}
+{% set title = "ABSA & SBERT" %}
+{% set subtitle = "Uji sentimen per aspek dan telusuri bukti yang dipakai untuk mengurutkan kafe." %}
+{% block lab %}
+<section class="panel ml-section" aria-labelledby="absa-heading">
+  <h2 id="absa-heading">Analisis sentimen per aspek</h2>
+  <p>ABSA memakai aturan dan leksikon bahasa Indonesia. Coba sarkasme atau hiperbola untuk melihat batas interpretasi berbasis kata.</p>
+  {{ review_form(examples, 'analysis') }}
+</section>
+<section class="panel ml-section" aria-labelledby="search-heading">
+  <h2 id="search-heading">Pencarian kafe</h2>
+  <dl class="ml-explanations">
+    <dt>SBERT</dt><dd>Bandingkan embedding kueri dengan indeks kafe melalui cosine similarity.</dd>
+    <dt>Semantic Search</dt><dd>Gunakan kecocokan nama atau bukti ulasan. Jenis kecocokan dan tanggal ulasan menentukan urutan sebelum SBERT memecah seri.</dd>
+    <dt>ABSA Filter</dt><dd>Masukkan kriteria seperti Wi-Fi cepat atau colokan banyak. Urutan mengutamakan jumlah kriteria yang didukung bukti, lalu tanggal bukti. Sentimen tersimpan memberi konteks tambahan.</dd>
+  </dl>
+  <form class="ml-controls" action="/admin/ml/analysis/search" method="post" data-fragment="search-result">
+    <div class="ml-fields">
+      <label>Mode <select name="mode" data-search-mode>
+        <option value="sbert">SBERT · kosinus indeks</option>
+        <option value="semantic">Semantic Search · aplikasi</option>
+        <option value="filter">ABSA Filter · aplikasi</option>
+      </select></label>
+      <label data-age hidden>Batas usia bukti <select name="years"><option value="2">2 tahun</option><option value="1">1 tahun</option></select></label>
+    </div>
+    <label for="search-query" data-query-label>Kueri pencarian</label>
+    <input id="search-query" name="query" maxlength="512" value="tempat nyaman untuk kerja dengan wifi cepat" required>
+    <p class="ml-form-help" data-search-help>Mode indeks memakai snapshot dokumen kafe dan tidak menerapkan batas usia ulasan.</p>
+    <button class="button" type="submit">Jalankan pencarian</button>
+    <p role="status" class="ml-message"></p>
+  </form>
+  <div id="search-result" class="ml-result" aria-live="polite"></div>
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% from "ml_macros.html" import table %}
+{% if cleaning %}
+<h3>Pembersihan CSV</h3>
+{{ table(['Tahap', 'Sebelum', 'Sesudah'], cleaning.stages, 'Perubahan teks saat pembersihan') }}
+<p>{{ cleaning.before.word_count }} → {{ cleaning.after.word_count }} kata, {{ cleaning.before.char_count }} → {{ cleaning.after.char_count }} karakter.
+  {{ 'Lolos' if cleaning.passes else 'Gugur pada' }} ambang {{ cleaning.minimum }} kata untuk dataset.</p>
+{% endif %}
+<h3>{{ 'Tahapan ABSA pada teks masukan' if cleaning else 'Hasil ekstraksi' }}</h3>
+{% if results and not cleaning %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Hasil sentimen per aspek">
+  <table><thead><tr><th>Aspek</th><th>Polaritas</th><th>Confidence</th><th>Kutipan</th></tr></thead>
+  <tbody>{% for item in results %}<tr><th scope="row">{{ aspects[item.aspect] }}</th>
+    <td class="ml-{{ item.sentiment }}">{{ polarities[item.sentiment] }}</td>
+    <td>{{ '%.4f' | format(item.confidence) }}</td><td>{{ item.evidence }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% elif not results %}<p class="empty">Leksikon tidak menemukan aspek. Coba sebutkan suasana, fasilitas, harga, atau menu.</p>{% endif %}
+
+<h3>Pemisahan klausa</h3>
+<p>Klausa awal dipisahkan melalui tanda baca dan kata penghubung pertentangan. ABSA dapat membagi lagi pada “dan” jika setiap bagian menyebut aspek yang berbeda.</p>
+<ol>{% for clause in trace.clauses %}<li>{{ clause }}</li>{% endfor %}</ol>
+{% if not cleaning %}
+<p>Skor kata = (bobot dasar + bonus aspek) × pengali. P dan N adalah jumlah bobot positif dan negatif. Polaritas mengikuti P − N dengan ambang ±0,3.</p>
+<p>Untuk polaritas positif atau negatif, confidence = min(0,98, 0,75 + 0,23 × |P − N| ÷ (P + N + 1)), lalu dibulatkan ke 4 desimal. Klausa netral memakai 0,60 tanpa token, 0,70 tanpa bobot, atau 0,72 saat selisih berada pada ambang.</p>
+<p>Hasil per aspek mengikuti mayoritas klausa positif atau negatif dan mengambil confidence tertinggi dari polaritas tersebut. Jika imbang, hasilnya netral dengan confidence 0,70. Confidence ini berasal dari aturan skoring.</p>
+{% endif %}
+{% for segment in trace.segments %}
+<details class="ml-clause" open>
+  <summary>{{ segment.text }}</summary>
+  {% for score in segment.scores %}
+  <h4>{{ aspects[score.aspect] }}</h4>
+  <p><strong>Sesudah normalisasi</strong> {{ score.normalized }}</p>
+  <p><strong>Token</strong> {{ score.tokens | join(' · ') }}</p>
+  <p><strong>Cocok di leksikon aspek</strong> {{ score.matches | join(', ') }}</p>
+  {% if score.adjustments %}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Negasi dan bobot {{ aspects[score.aspect] }}">
+    <table><thead><tr><th>Kata sentimen</th><th>Negasi</th><th>Polaritas akhir</th><th>Perhitungan bobot</th></tr></thead>
+    <tbody>{% for term in score.adjustments %}<tr><th scope="row">{{ term.term }}</th>
+      <td>{{ term.negation or 'Tidak ada' }}</td><td>{{ polarities[term.polarity] }}</td>
+      <td>({{ term.base }} + {{ term.bonus }}) × {{ term.multiplier }} = {{ '%.3f' | format(term.contribution) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  </div>
+  {% else %}<p>Aturan sentimen tidak memberi bobot pada token di klausa ini.</p>{% endif %}
+  {% if not cleaning %}
+  <p><strong>P</strong> {{ '%.3f' | format(score.positive) }} · <strong>N</strong> {{ '%.3f' | format(score.negative) }} ·
+    <strong>P − N</strong> {{ '%.3f' | format(score.difference) }} · <strong>P + N</strong> {{ '%.3f' | format(score.total) }}.
+    <span class="ml-{{ score.sentiment }}">{{ polarities[score.sentiment] }}</span>.</p>
+  <p>Confidence
+    {% if score.sentiment != 'neutral' %}min(0,98, 0,75 + 0,23 × {{ '%.3f' | format(score.difference | abs) }} ÷ ({{ '%.3f' | format(score.total) }} + 1)) = {% endif %}
+    <strong>{{ '%.4f' | format(score.confidence) }}</strong>.
+  </p>
+  {% endif %}
+  {% else %}
+  <p><strong>Sesudah normalisasi</strong> {{ segment.normalized }}</p>
+  <p><strong>Token</strong> {{ segment.tokens | join(' · ') or 'Tidak ada' }}</p>
+  <p>Leksikon tidak menemukan aspek pada bagian ini. Aturan sentimen dilewati.</p>
+  {% endfor %}
+</details>
+{% endfor %}

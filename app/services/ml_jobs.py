@@ -83,6 +83,15 @@ class MLJobs:
         state['busy'] = self.lock_file.exists()
         return state
 
+    def _watch_supervisor(self, supervisor, job_id):
+        code = supervisor.wait()
+        state = json.loads(self.state_file.read_text(encoding='utf-8'))
+        if state.get('id') == job_id and state.get('status') == 'queued':
+            state.update(status='failed', finished_at=now(), exit_code=code,
+                         error='Proses berhenti sebelum evaluasi atau scraping dimulai. Jalankan ulang.')
+            write_state(self.state_file, state)
+            self.lock_file.unlink(missing_ok=True)
+
     def start(self, batch_size, query, database_url, api_key, python=None,
               runner_args=None, metadata=None):
         if not 1 <= batch_size <= 1000 or not query.strip() or len(query) > 512:
@@ -96,7 +105,7 @@ class MLJobs:
         if not Path(executable).is_file():
             raise ValueError('Interpreter ML tidak ditemukan. Periksa ML_PYTHON di .env.')
         if not self.script.is_file():
-            raise ValueError('Script run_absa_and_sbert.py tidak ditemukan.')
+            raise ValueError(f'Skrip {self.script.name} tidak ditemukan di repo ML.')
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
             descriptor = os.open(self.lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -125,7 +134,8 @@ class MLJobs:
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             # Reap the supervisor while the web process lives; the daemon thread
             # does not stop the independent supervisor when the web process exits.
-            threading.Thread(target=supervisor.wait, daemon=True).start()
+            threading.Thread(target=self._watch_supervisor,
+                args=(supervisor, state['id']), daemon=True).start()
         except Exception as error:
             state.update(status='failed', finished_at=now(), error=redact(str(error)))
             try:

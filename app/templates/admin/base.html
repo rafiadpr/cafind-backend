@@ -17,10 +17,20 @@
     <nav aria-label="Navigasi utama">
       <a class="nav-link {{ 'active' if path.rstrip('/') == '/admin' }}" href="/admin" {% if path.rstrip('/') == '/admin' %}aria-current="page"{% endif %}>Dashboard</a>
       <a class="nav-link {{ 'active' if '/cafes' in path }}" href="/admin/cafes" {% if '/cafes' in path %}aria-current="page"{% endif %}>Data kafe</a>
+      {% if not demo %}<a class="nav-link {{ 'active' if '/notifications' in path }}" href="/admin/notifications" {% if '/notifications' in path %}aria-current="page"{% endif %}>Notifikasi</a>{% endif %}
       <a class="nav-link {{ 'active' if '/reviews' in path }}" href="/admin/reviews" {% if '/reviews' in path %}aria-current="page"{% endif %}>Ulasan pelanggan</a>
-      <a class="nav-link {{ 'active' if path.rstrip('/') == '/admin/ml' }}" href="/admin/ml" {% if path.rstrip('/') == '/admin/ml' %}aria-current="page"{% endif %}>Machine Learning</a>
-      <a class="nav-link {{ 'active' if path.rstrip('/') == '/admin/ml/dataset' }}" href="/admin/ml/dataset" {% if path.rstrip('/') == '/admin/ml/dataset' %}aria-current="page"{% endif %}>Dataset ML</a>
-      <a class="nav-link {{ 'active' if '/ml/compare' in path }}" href="/admin/ml/compare" {% if '/ml/compare' in path %}aria-current="page"{% endif %}>Perbandingan ML</a>
+      <div class="nav-group">Machine Learning</div>
+      {% set machine_pages = [
+        ('/admin/ml/scraping', 'Scraping data'), ('/admin/ml/preprocessing', 'Preprocessing'),
+        ('/admin/ml/analysis', 'ABSA & SBERT'), ('/admin/ml/evaluation', 'Evaluasi model'),
+        ('/admin/ml/methods', 'Komparasi metode')
+      ] if not demo else [
+        ('/admin/ml', 'Machine Learning'), ('/admin/ml/dataset', 'Dataset ML'),
+        ('/admin/ml/compare', 'Perbandingan ML')
+      ] %}
+      {% for href, label in machine_pages %}
+      <a class="nav-link {{ 'active' if path.rstrip('/') == href }}" href="{{ href }}" {% if path.rstrip('/') == href %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
     </nav>
     <div class="sidebar-bottom">
       <div class="profile"><strong>Administrator</strong><small>Cafind Studio</small></div>
@@ -31,7 +41,7 @@
       <div class="breadcrumb">
         <button class="icon-button menu-toggle" aria-label="Buka navigasi" aria-controls="sidebar" aria-expanded="false">Menu</button>
         <span>Admin Cafind</span>
-        <strong>{{ 'Data kafe' if '/cafes' in path else 'Ulasan pelanggan' if '/reviews' in path else 'Dataset ML' if '/ml/dataset' in path else 'Perbandingan ML' if '/ml/compare' in path else 'Machine Learning' if '/ml' in path else 'Dashboard' }}</strong>
+        <strong>{{ (machine_pages | selectattr('0', 'equalto', path.rstrip('/')) | map(attribute='1') | first) or ('Data kafe' if '/cafes' in path else 'Notifikasi' if '/notifications' in path else 'Ulasan pelanggan' if '/reviews' in path else 'Dataset ML' if '/ml/dataset' in path else 'Perbandingan ML' if '/ml/compare' in path else 'Machine Learning' if '/ml' in path else 'Dashboard') }}</strong>
       </div>
       <div class="topbar-right">{{ 'Mode demo' if demo else 'Admin workspace' }}</div>
     </header>

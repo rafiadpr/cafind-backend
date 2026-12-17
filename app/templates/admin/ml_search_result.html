@@ -1,0 +1,45 @@
+{% if mode == 'sbert' %}
+<h3>Peringkat kosinus indeks</h3>
+<p>{{ result.index_size }} dokumen · {{ result.dimension }} dimensi · <code>{{ result.model }}</code></p>
+<p>Dokumen menggabungkan nama, kategori, alamat, deskripsi aspek positif, dan maksimal delapan ulasan yang panjangnya melebihi 15 karakter. Contoh berikut dibentuk ulang dengan ulasan yang masih tersimpan di peta indeks.</p>
+<details><summary>Contoh dokumen {{ result.ranked[0].name }}</summary><p class="ml-long-text">{{ result.document }}</p></details>
+<details><summary>Embedding kueri dan perhitungan kosinus</summary>
+  <p>Norma L2 = √Σ vᵢ². Model membagi vektor dengan normanya. Norma setelah normalisasi: kueri {{ '%.6f' | format(result.norm) }}, kafe teratas {{ '%.6f' | format(result.cafe_norm) }}.</p>
+  <p>Cosine similarity = (q · d) ÷ (‖q‖₂ × ‖d‖₂). Untuk vektor satuan, Σ qᵢdᵢ dari {{ result.dimension }} dimensi menghasilkan <strong>{{ '%.6f' | format(result.dot) }}</strong> pada kafe teratas.</p>
+  <p>Enam nilai pertama vektor kafe</p>
+  <pre class="ml-vector">{{ result.cafe_vector | map('round', 6) | join(', ') }}</pre>
+  <p>{{ result.dimension }} nilai vektor kueri</p>
+  <pre class="ml-vector">{{ result.vector | map('round', 6) | join(', ') }}</pre>
+</details>
+<p>Tanggal diambil dari CSV mentah jika ID kafe dan teks kutipan cocok persis serta hanya ada satu tanggal.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Peringkat indeks SBERT">
+  <table><thead><tr><th>Peringkat</th><th>Kafe</th><th>Kosinus</th><th>Kutipan contoh dari indeks</th><th>Tanggal ulasan</th></tr></thead>
+  <tbody>{% for item in result.ranked %}<tr><td>{{ loop.index }}</td><th scope="row">{{ item.name }}</th><td>{{ '%.4f' | format(item.score) }}</td><td>{{ item.quote or 'Tidak tersedia' }}</td><td>{{ date_label(item.published_at) if item.published_at else 'Tidak dapat dicocokkan' }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% elif mode == 'semantic' %}
+<h3>Hasil Semantic Search</h3>
+<p>Bukti ulasan memakai batas usia {{ years }} tahun. Kecocokan nama bisa tampil tanpa kutipan. Kolom kosinus terisi saat layanan menghitung SBERT untuk memecah seri.</p>
+{% if result.results %}
+{% set matches = {'name':'Nama kafe', 'review':'Ulasan', 'partial':'Sebagian'} %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Peringkat Semantic Search">
+  <table><thead><tr><th>Peringkat</th><th>Kafe</th><th>Kecocokan</th><th>Kosinus saat dihitung</th><th>Kutipan bukti</th><th>Tanggal ulasan</th></tr></thead>
+  <tbody>{% for item in result.results %}<tr><td>{{ loop.index }}</td><th scope="row">{{ item.name }}</th>
+    <td>{{ matches[item.match_type] }}</td><td>{{ '%.4f' | format(scores[item.id]) if item.id in scores else 'Tidak tersedia' }}</td>
+    <td>{{ item.review_excerpt or 'Tidak tersedia' }}</td><td>{{ date_label(item.review_published_at.isoformat()) if item.review_published_at else 'Tidak tersedia' }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% else %}<p class="empty">Tidak ada kecocokan. Coba kueri lain atau pilih batas usia 2 tahun.</p>{% endif %}
+{% if result.popular %}<details><summary>Saran kafe populer ({{ result.popular | length }})</summary>
+<ul>{% for cafe in result.popular %}<li>{{ cafe.name }}</li>{% endfor %}</ul></details>{% endif %}
+{% else %}
+<h3>Hasil ABSA Filter</h3>
+<p>Kriteria {{ result.aspects | join(', ') }} · usia bukti maksimal {{ years }} tahun.</p>
+{% if result.recommendations %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Peringkat ABSA Filter">
+  <table><thead><tr><th>Peringkat</th><th>Kafe</th><th>Kriteria terpenuhi</th><th>Kutipan dan tanggal ulasan</th><th>Ringkasan sentimen</th></tr></thead>
+  <tbody>{% for item in result.recommendations %}<tr><td>{{ loop.index }}</td><th scope="row">{{ item.name }}</th>
+  <td>{{ item.review_evidence | length }}/{{ result.aspects | length }}</td>
+  <td>{% for evidence in item.review_evidence %}<p><strong>{{ evidence.criterion }}</strong> · {{ date_label(evidence.published_at.isoformat()) }}<br>{{ evidence.excerpt }}</p>{% endfor %}</td>
+  <td>{% for row in item.absa %}<p>{{ aspects.get(row.aspect, row.aspect) }} · {{ polarities.get(row.sentiment, row.sentiment) }}</p>{% else %}Tidak tersedia{% endfor %}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% else %}<p class="empty">Belum ada ulasan yang mendukung kriteria. Coba ubah kriteria atau pilih batas usia 2 tahun.</p>{% endif %}
+{% endif %}

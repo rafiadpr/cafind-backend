@@ -1,0 +1,83 @@
+{% from "ml_macros.html" import matrix %}
+{% macro absa_report(label, report, aspects, polarities) %}
+<section class="panel ml-section">
+  <h2>{{ label }}</h2>
+  {% if report %}
+  <p>Empat label aspek per ulasan. Validasi memakai 24 contoh berlabel. Uji memakai anotasi pada 39 ulasan Google Maps. Evaluasi membandingkan pipeline berbasis aturan lama dan hasil perbaikan; model tidak dilatih ulang.</p>
+  {% for split, versions in report.items() if split in ("validasi", "uji") %}
+  <h3>{{ 'Validasi aturan' if split == 'validasi' else 'Uji ulasan' }}</h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Ringkasan ABSA {{ split }}">
+    <table><thead><tr><th>Versi</th><th>Ulasan / pasangan</th><th>Akurasi gabungan</th><th>Macro-F1 deteksi</th><th>Akurasi polaritas</th><th>Macro-F1 polaritas</th></tr></thead>
+    <tbody>{% for version, metrics in versions.items() %}<tr><th scope="row">{{ version | capitalize }}</th>
+      <td>{{ metrics.jumlah_ulasan }} / {{ metrics.jumlah_pasangan }}</td>
+      <td>{{ '%.4f' | format(metrics.accuracy) }}</td><td>{{ '%.4f' | format(metrics.macro_f1_aspek) }}</td>
+      <td>{{ '%.4f' | format(metrics.accuracy_polaritas) }}</td>
+      <td>{{ '%.4f' | format(metrics.metrik_polaritas['macro avg']['f1-score']) }}</td>
+    </tr>{% endfor %}</tbody></table>
+  </div>
+  {% for version, metrics in versions.items() %}
+  <details>
+    <summary>Rincian {{ split }} · {{ version }} perbaikan</summary>
+    <h4>Deteksi aspek</h4>
+    <p>Deteksi menilai apakah aspek hadir pada setiap ulasan.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Metrik deteksi aspek">
+      <table><thead><tr><th>Aspek</th><th>Precision</th><th>Recall</th><th>F1</th><th>Label hadir</th></tr></thead>
+        <tbody>{% for key, row in metrics.metrik_per_aspek.items() %}<tr><th scope="row">{{ aspects.get(key, key) }}</th>
+        <td>{{ '%.4f' | format(row.precision) }}</td><td>{{ '%.4f' | format(row.recall) }}</td>
+        <td>{{ '%.4f' | format(row['f1-score']) }}</td><td>{{ row.support | int }}</td></tr>{% endfor %}
+        {% set det = metrics.metrik_per_aspek.values() | list %}
+        <tr><th scope="row">Macro average</th><td>{{ '%.4f' | format(det | sum(attribute='precision') / det | length) }}</td>
+        <td>{{ '%.4f' | format(det | sum(attribute='recall') / det | length) }}</td>
+        <td>{{ '%.4f' | format(metrics.macro_f1_aspek) }}</td><td>{{ det | sum(attribute='support') | int }}</td></tr></tbody>
+      </table>
+    </div>
+    <div class="ml-fields ml-aspect-matrices">
+    {% for key, row in metrics.metrik_per_aspek.items() %}
+      {{ matrix(['Tidak ada', 'Hadir'], row.confusion_matrix, aspects.get(key, key)) }}
+    {% endfor %}
+    </div>
+    <h4>Polaritas sentimen</h4>
+    <p>{{ metrics.jumlah_aspek_hadir }} pasangan dengan aspek hadir menurut acuan. Prediksi “Tidak ada” berarti pipeline melewatkan aspek tersebut.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Metrik polaritas">
+      <table><thead><tr><th>Polaritas</th><th>Precision</th><th>Recall</th><th>F1</th><th>Jumlah acuan</th></tr></thead>
+        <tbody>{% for key in ('positive', 'negative', 'neutral', 'macro avg') %}
+        {% set row = metrics.metrik_polaritas[key] %}
+        <tr><th scope="row">{{ polarities.get(key, 'Macro average') }}</th>
+        <td>{{ '%.4f' | format(row.precision) }}</td><td>{{ '%.4f' | format(row.recall) }}</td>
+        <td>{{ '%.4f' | format(row['f1-score']) }}</td><td>{{ row.support | int }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% set labels = metrics.urutan_kelas | map('replace', 'positive', 'Positif') | map('replace', 'negative', 'Negatif') | map('replace', 'neutral', 'Netral') | map('replace', 'absent', 'Tidak ada') | list %}
+    {{ matrix(labels, metrics.confusion_matrix_polaritas, 'Matriks polaritas pada aspek hadir') }}
+    {{ matrix(labels, metrics.confusion_matrix, 'Matriks gabungan deteksi dan polaritas') }}
+  </details>
+  {% endfor %}
+  {% endfor %}
+  {% if report.kasus_khusus %}
+  <details><summary>Kasus khusus dan prediksi per versi</summary>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Kasus khusus ABSA">
+      <table><thead><tr><th>Ulasan dan sumber</th><th>Aspek</th><th>Acuan</th><th>Sebelum</th><th>Sesudah</th><th>Catatan</th></tr></thead>
+      <tbody>{% for row in report.kasus_khusus %}<tr><td class="ml-long-text">{{ row.Ulasan }}<br><small>{{ row.Sumber }}</small></td><td>{{ aspects.get(row.Aspek, row.Aspek) }}</td>
+        <td>{{ polarities.get(row['Ground truth'], row['Ground truth']) }}</td>
+        <td>{{ polarities.get(row['Prediksi sebelum'], row['Prediksi sebelum']) }}</td>
+        <td>{{ polarities.get(row['Prediksi sesudah'], row['Prediksi sesudah']) }}</td>
+        <td>{{ row['Penyebab perubahan'] }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </details>
+  {% endif %}
+  {% else %}<p class="empty">Laporan belum tersedia. Periksa artefak sumber atau jalankan evaluasi ulang.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro notebook_tables(section, label) %}
+{% from "ml_macros.html" import table %}
+{% for rows in section.tables %}{{ table(rows[0], rows[1:], label ~ ' ' ~ loop.index) }}
+{% else %}<p class="empty">Tabel tersimpan belum tersedia pada notebook.</p>
+{% endfor %}
+{% endmacro %}
+
+{% macro notebook_chart(section, description) %}
+{% for image in section.images %}
+<figure class="ml-chart"><img loading="lazy" src="data:image/png;base64,{{ image }}" alt="{{ description }}"><figcaption>{{ description }}</figcaption></figure>
+{% endfor %}
+{% endmacro %}

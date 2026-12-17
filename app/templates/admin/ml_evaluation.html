@@ -1,0 +1,54 @@
+{% extends "ml_demo_base.html" %}
+{% from "ml_macros.html" import job_panel %}
+{% from "ml_report_macros.html" import absa_report, notebook_tables %}
+{% set title = "Evaluasi model" %}
+{% set subtitle = "Baca hasil evaluasi tersimpan dan jalankan ulang ABSA pada dataset berlabel." %}
+{% block lab %}
+<section class="panel ml-section" aria-labelledby="evaluation-heading">
+  <h2 id="evaluation-heading">Jalankan evaluasi ABSA</h2>
+  <p>Proses membaca CSV validasi, label uji dari lembar “Pasangan evaluasi”, dan teks ulasan mentah. Hasil baru tersimpan di folder kerja dashboard.</p>
+  <form class="ml-controls" method="post" action="/admin/ml/evaluation/start" data-start-job="evaluation">
+    <button class="button" type="submit" {% if job.busy %}disabled{% endif %}>Jalankan evaluasi ulang</button>
+    <p role="status" class="ml-message"></p>
+  </form>
+  {{ job_panel(job, 'evaluation', date_label) }}
+  <details><summary>Arti metrik klasifikasi</summary>
+    <dl class="ml-explanations">
+      <dt>Akurasi</dt><dd>Proporsi prediksi yang sama dengan label acuan.</dd>
+      <dt>Precision</dt><dd>Dari prediksi suatu kelas, proporsi yang benar.</dd>
+      <dt>Recall</dt><dd>Dari label acuan suatu kelas, proporsi yang ditemukan.</dd>
+      <dt>F1</dt><dd>Rata-rata harmonik precision dan recall.</dd>
+      <dt>Macro average</dt><dd>Rata-rata antarkelas dengan bobot yang sama.</dd>
+      <dt>Confusion matrix</dt><dd>Jumlah pasangan menurut kelas acuan dan prediksi. Diagonal menunjukkan prediksi yang benar.</dd>
+    </dl>
+  </details>
+</section>
+<div id="latest-evaluation">
+{% if latest %}{{ absa_report('ABSA · hasil evaluasi ulang', latest, aspects, polarities) }}{% endif %}
+</div>
+{{ absa_report('ABSA · arsip evaluation/results.json', saved, aspects, polarities) }}
+<section class="panel ml-section">
+  <h2>Evaluasi pencarian tersimpan</h2>
+  <p>Notebook Colab memakai 16 kueri dengan anotasi relevansi draf 0–2. Precision@5 menghitung porsi hasil berlabel 2 pada lima posisi pertama. nDCG@5 menilai relevansi dengan bobot lebih tinggi di posisi awal.</p>
+  {% if notebook.retrieval and notebook.retrieval.tables %}
+  {% set rows = notebook.retrieval.tables[0] %}
+  {% from "ml_macros.html" import table %}
+  {{ table(rows[0], rows[1:], 'Rata-rata metrik pencarian') }}
+  {% else %}<p class="empty">Metrik pencarian belum tersedia pada notebook Colab.</p>{% endif %}
+  <a class="text-link" href="/admin/ml/methods#retrieval">Lihat hasil per kelompok kueri</a>
+</section>
+<section class="panel ml-section">
+  <h2>Eksperimen ukuran sampel</h2>
+  <p>Coverage mengukur porsi ulasan yang menghasilkan minimal satu aspek. Jaccard mengukur irisan dibagi gabungan kafe pada dua daftar lima teratas, dengan ukuran sampel terbesar sebagai referensi. Waktu total mencakup ABSA, pembuatan dokumen, embedding, dan kueri.</p>
+  {% if sample_report %}
+    <p>Arsip {{ date_label(sample_report.completed_at) }} · Seed {{ sample_report.seed }} · {{ sample_report.repeats }} ulangan · Kueri “{{ sample_report.query }}”.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Eksperimen ukuran sampel">
+      <table><thead><tr><th>Ulasan</th><th>Coverage aspek</th><th>Waktu total rata-rata</th><th>Jaccard lima teratas</th></tr></thead>
+      <tbody>{% for row in sample_report.summary %}<tr><th scope="row">{{ row.reviews }}</th><td>{{ '%.1f' | format(row.aspect_coverage_mean * 100) }}%</td><td>{{ '%.3f' | format(row.total_seconds_mean) }} detik</td>
+        <td>{{ 'Referensi' if row.reviews == sample_report.sizes[-1] else ('%.4f' | format(row.top5_jaccard_mean) if row.top5_jaccard_mean is not none else 'Tidak tersedia') }}</td>
+      </tr>{% endfor %}</tbody></table>
+    </div>
+  {% else %}<p class="empty">Arsip eksperimen ukuran sampel belum tersedia.</p>{% endif %}
+  <a class="text-link" href="/admin/ml/compare">Buka eksperimen ukuran sampel</a>
+</section>
+{% endblock %}
