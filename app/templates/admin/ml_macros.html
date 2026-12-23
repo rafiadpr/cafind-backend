@@ -39,8 +39,10 @@
       <strong>Status</strong> <span data-job-status>{{ state.get(job.status, job.status) }}</span>
       <span data-job-started>{% if job.started_at %} · Mulai {{ date_label(job.started_at) }}{% endif %}</span>
     </p>
-    <div class="heading-actions" data-job-result {% if job.status != 'completed' and (job.status != 'failed' or type == 'evaluation') %}hidden{% endif %}>
+    <div class="heading-actions" data-job-result {% if job.status != 'completed' and (job.status != 'failed' or type != 'scraping') %}hidden{% endif %}>
       {% if type == 'scraping' %}<a class="text-link" href="/admin/ml/scraping?source=latest">Lihat hasil proses terakhir</a>
+      <a class="text-link" href="/admin/ml/preprocessing">Buka preprocessing</a>
+      {% elif type == 'preprocessing' %}<a class="text-link" href="/admin/ml/preprocessing?run={{ job.id }}#latest-preprocessing">Lihat hasil preprocessing</a>
       {% else %}<a class="text-link" href="/admin/ml/evaluation?run={{ job.id }}#latest-evaluation">Muat hasil evaluasi terbaru</a>{% endif %}
     </div>
     <details {% if job.busy or job.status == 'failed' %}open{% endif %}>

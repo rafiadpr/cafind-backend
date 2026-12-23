@@ -55,7 +55,9 @@ document.querySelectorAll("form[data-fragment]").forEach((form) => {
     target.setAttribute("aria-busy", "true");
     status.textContent = "Memproses masukan…";
     try {
-      const response = await mlRequest(form.action, { method: "POST", body });
+      const response = await mlRequest(form.action, {
+        method: "POST", headers: { "X-Cafind-Request": "dashboard" }, body,
+      });
       target.innerHTML = await response.text();
       status.textContent = "Hasil tersedia di bawah formulir.";
     } catch (error) {
@@ -91,12 +93,11 @@ document.querySelectorAll("[data-job]").forEach((panel) => {
     jobState.textContent = labels[job.status] || job.status;
     const started = panel.querySelector("[data-job-started]");
     started.textContent = job.started_at ? " · Mulai " + dateFormat.format(new Date(job.started_at)) + " WIB" : "";
-    if (kind === "evaluation" && job.id) {
-      result.querySelector("a").href = "/admin/ml/evaluation?run=" + encodeURIComponent(job.id) + "#latest-evaluation";
+    if ((kind === "evaluation" || kind === "preprocessing") && job.id) {
+      result.querySelector("a").href = `/admin/ml/${kind}?run=${encodeURIComponent(job.id)}#latest-${kind}`;
     }
     log.textContent = job.log || job.error || "Belum ada log.";
-    result.hidden = !["completed", "failed"].includes(job.status) ||
-      (kind === "evaluation" && job.status === "failed");
+    result.hidden = job.status !== "completed" && !(kind === "scraping" && job.status === "failed");
     button.disabled = job.busy || ["queued", "running"].includes(job.status);
   };
 

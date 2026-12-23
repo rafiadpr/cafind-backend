@@ -1,7 +1,8 @@
 """Local ML job supervisor. Uses a fixed script, argument arrays and an exclusive lock.
 
 The supervisor runs independently of the web process, so navigation and web
-restarts do not interrupt a job. Only the latest run is kept on disk.
+restarts do not interrupt a job. The latest state and preceding successful run
+are available even when a new run is active or fails.
 """
 import json
 import os
@@ -63,14 +64,25 @@ class MLJobs:
         self.directory = Path(directory)
         self.script = Path(script)
         self.state_file = self.directory / 'latest.json'
+        self.completed_file = self.directory / 'last-completed.json'
         self.log_file = self.directory / 'latest.log'
         self.lock_file = self.directory / 'running.lock'
 
-    def snapshot(self):
+    @staticmethod
+    def _read_state(path):
         try:
-            state = json.loads(self.state_file.read_text(encoding='utf-8'))
+            return json.loads(path.read_text(encoding='utf-8'))
         except (FileNotFoundError, json.JSONDecodeError):
-            state = {'status': 'idle', 'stage': 0}
+            return {}
+
+    def latest_completed(self):
+        state = self._read_state(self.state_file)
+        if state.get('status') == 'completed':
+            return state
+        return self._read_state(self.completed_file)
+
+    def snapshot(self):
+        state = self._read_state(self.state_file) or {'status': 'idle', 'stage': 0}
         try:
             with self.log_file.open('rb') as stream:
                 stream.seek(0, 2)
@@ -88,7 +100,7 @@ class MLJobs:
         state = json.loads(self.state_file.read_text(encoding='utf-8'))
         if state.get('id') == job_id and state.get('status') == 'queued':
             state.update(status='failed', finished_at=now(), exit_code=code,
-                         error='Proses berhenti sebelum evaluasi atau scraping dimulai. Jalankan ulang.')
+                         error='Proses ML berhenti sebelum skrip dimulai. Jalankan ulang.')
             write_state(self.state_file, state)
             self.lock_file.unlink(missing_ok=True)
 
@@ -121,6 +133,9 @@ class MLJobs:
         if metadata is not None:
             state['metadata'] = dict(metadata)
         try:
+            previous = self._read_state(self.state_file)
+            if previous.get('status') == 'completed':
+                write_state(self.completed_file, previous)
             self.log_file.write_text('', encoding='utf-8')
             write_state(self.state_file, state)
             environment = os.environ.copy()

@@ -12,7 +12,7 @@ cafe produces no duplicates.
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Cafe, Review
@@ -21,7 +21,7 @@ from app.services.review_dates import parse_review_date
 
 
 async def ingest_cafe(
-    db: AsyncSession, payload: IngestCafePayload
+    db: AsyncSession, payload: IngestCafePayload, *, match_normalized_name: bool = False
 ) -> IngestResponse:
     """
     Upsert a cafe and insert its reviews from a single scraper payload.
@@ -46,6 +46,15 @@ async def ingest_cafe(
                     Cafe.address == payload.address,
                 )
             )
+        ).scalar_one_or_none()
+
+    if cafe is None and match_normalized_name:
+        # CSV preprocessing changes casing and trims cafe metadata.
+        cafe = (
+            await db.execute(select(Cafe).where(
+                func.lower(func.btrim(Cafe.name)) == func.lower(payload.name),
+                func.lower(func.btrim(Cafe.address)) == func.lower(payload.address),
+            ))
         ).scalar_one_or_none()
 
     if cafe is None:
@@ -125,7 +134,7 @@ async def ingest_cafe(
                 cafe_id=cafe.id,
                 author_name=rev.author_name,
                 text=rev.text,
-                raw_text=rev.text,          # preserve original for reprocessing
+                raw_text=rev.raw_text if rev.raw_text is not None else rev.text,
                 rating=rev.rating,
                 published_at=published_at,
                 likes=rev.likes,

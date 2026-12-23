@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import lru_cache
 from xml.etree import ElementTree
 
-from app.ml_paths import ML_DIR, _use_ml_checkout, create_semantic_engine
+from app.ml_paths import ML_DIR, create_semantic_engine
 
 RAW = ML_DIR / "data/raw"
 NOTEBOOK = ML_DIR / "notebooks/Cafind_ABSA_SBERT_dan_Komparasi_Colab.ipynb"
@@ -34,15 +34,9 @@ def read_report(path):
 
 
 @lru_cache(maxsize=2)
-def preprocessing_stats(path, modified):
-    _use_ml_checkout()
-    from scripts.preprocess import MIN_REVIEW_WORDS, clean_text, compute_text_stats
-
+def raw_review_stats(path, modified):
     rows = raw_rows(path.parent, "reviews")
     before = [row.get("text") or "" for row in rows]
-    after = [clean_text(text) for text in before]
-    lengths = [compute_text_stats(text)["word_count"] for text in after]
-    kept = [length for length in lengths if length >= MIN_REVIEW_WORDS]
     ratings = {str(rating): 0 for rating in range(1, 6)}
     for row in rows:
         try:
@@ -53,11 +47,26 @@ def preprocessing_stats(path, modified):
             ratings[str(int(rating))] += 1
     return {
         "total": len(rows), "cafes": len({row["cafe_id"] for row in rows if row.get("cafe_id")}),
-        "with_text": sum(bool(text.strip()) for text in before), "nonempty_clean": sum(bool(after_text) for after_text in after),
-        "kept": len(kept), "ratings": ratings, "unrated": len(rows) - sum(ratings.values()),
-        "min_words": MIN_REVIEW_WORDS, "average_before": sum(len(text.split()) for text in before) / max(1, len(before)),
-        "average_after": sum(kept) / max(1, len(kept)),
+        "with_text": sum(bool(text.strip()) for text in before),
+        "ratings": ratings, "unrated": len(rows) - sum(ratings.values()),
+        "average_before": sum(len(text.split()) for text in before) / max(1, len(before)),
     }
+
+
+def preprocessing_result(directory):
+    files = {}
+    reviews = []
+    for name in ("cafes_clean.csv", "reviews_clean.csv", "absa_train.csv"):
+        with (directory / name).open(encoding="utf-8-sig", newline="") as stream:
+            rows = csv.DictReader(stream)
+            if not rows.fieldnames:
+                raise ValueError(f"Missing CSV header in {name}")
+            count = 0
+            for count, row in enumerate(rows, start=1):
+                if name == "reviews_clean.csv" and len(reviews) < 5:
+                    reviews.append([row["text"], row["text_clean"], row["word_count"]])
+            files[name] = count
+    return {"files": files, "reviews": reviews}
 
 
 def date_label(value):
