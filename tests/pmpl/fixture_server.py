@@ -44,8 +44,9 @@ def main():
     demo_data.RAW = raw
     scraper_script = Path(__file__).with_name("scraper_fixture.py")
     ml_demo.scraping = MLJobs(directory / "ml-scraping", scraper_script)
+    ml_demo.preprocessing = MLJobs(directory / "ml-preprocessing", ml_demo.preprocessing.script)
     ml_demo.evaluation = MLJobs(directory / "ml-evaluation", ml_demo.evaluation.script)
-    ml_demo.JOBS.update(scraping=ml_demo.scraping, evaluation=ml_demo.evaluation)
+    ml_demo.JOBS.update(scraping=ml_demo.scraping, preprocessing=ml_demo.preprocessing, evaluation=ml_demo.evaluation)
     review_comparison.DIRECTORY = directory / ".runtime/ml-comparisons"
     review_comparison.comparison_jobs = MLJobs(review_comparison.DIRECTORY, Path(__file__).with_name("comparison_fixture.py"))
 

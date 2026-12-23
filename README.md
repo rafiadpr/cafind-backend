@@ -125,10 +125,18 @@ Scraping data, Preprocessing, ABSA & SBERT, Evaluasi model, dan Komparasi metode
   di `data/processed` pada repo tersebut. Semantic Search dan ABSA Filter
   membaca PostgreSQL dari konfigurasi backend. SBERT memakai model pralatih
   lokal yang sama dengan indeks.
-- Scraper otomatis memakai `../cafind-machine-learning/.venv` jika tersedia.
-  Atur `ML_PYTHON` di `.env` jika ingin memakai interpreter lain. Scraper
+- Scraper dan preprocessing otomatis memakai `../cafind-machine-learning/.venv`
+  jika tersedia. Atur `ML_PYTHON` di `.env` jika ingin memakai interpreter lain. Scraper
   memerlukan Playwright, sedangkan evaluasi memerlukan openpyxl. Untuk pilihan
   Chromium, jalankan `python -m playwright install chromium` dari lingkungan ML.
+- Buka `/admin/ml/preprocessing` dan klik **Jalankan preprocessing**. Skrip
+  memakai CSV dari scraping terakhir yang berhasil, dengan arsip `data/raw`
+  sebagai sumber awal jika belum pernah scraping. Skrip memerlukan pandas dan
+  tqdm. Setelah selesai, klik **Lihat hasil preprocessing** lalu **Impor ke
+  database** untuk menyimpan kafe dan ulasan bersih ke PostgreSQL. Hasil CSV
+  preprocessing tersimpan di `.runtime/ml-preprocessing/runs`. Setelah impor
+  berhasil, dashboard mengekspor katalog dan ulasan dari PostgreSQL ke
+  `cafind-machine-learning/data/raw` dengan cadangan CSV lama di `.csv_backups`.
 - Jika Google Maps meminta login, buka profil khusus scraper dari repo ML
   dengan `python scripts/scraper.py --login-only --browser chrome`. Masuk di
   Chrome, periksa akses ulasan, tutup jendela profil, lalu tekan Enter. Pilih

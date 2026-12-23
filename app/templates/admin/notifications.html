@@ -10,7 +10,7 @@
         {% if error %}<p class="ml-error" role="alert">{{ error }}</p>{% endif %}
         {% if sent %}
         <div class="notification-success" role="alert" tabindex="-1" data-notification-success>
-            <strong>Notifikasi berhasil dikirim ke Firebase.</strong>
+            <strong>Notifikasi berhasil dikirim ke Firebase ({{ sent_count }} perangkat).</strong>
             <p>Cek panel notifikasi di HP tujuan.</p>
         </div>
         {% endif %}
@@ -36,7 +36,7 @@
             <textarea name="body" rows="3" maxlength="240" required>{{ body }}</textarea>
         </label>
         {% if has_demo_device %}
-            <p class="form-note">Tujuan pengiriman adalah perangkat demo yang diatur di backend.</p>
+            <p class="form-note">Tujuan pengiriman adalah {{ demo_device_count }} perangkat demo yang diatur di backend.</p>
         {% else %}
             <label>Token perangkat
                 <input type="password" name="device_token" maxlength="4096" autocomplete="off" required>

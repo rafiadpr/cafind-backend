@@ -20,6 +20,17 @@ templates = Jinja2Templates(
 )
 
 
+def _parse_tokens(raw: str) -> list[str]:
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for part in raw.replace("\r", "\n").replace(",", "\n").split("\n"):
+        token = part.strip()
+        if token and token not in seen:
+            seen.add(token)
+            tokens.append(token)
+    return tokens
+
+
 async def _form(
     request: Request,
     db: AsyncSession,
@@ -32,17 +43,22 @@ async def _form(
 ):
     cafes = (await db.execute(select(Cafe.id, Cafe.name, Cafe.address).order_by(Cafe.name, Cafe.id))).all()
     settings = get_settings()
+    demo_tokens = _parse_tokens(settings.FCM_DEMO_DEVICE_TOKEN.get_secret_value()) if settings.FCM_DEMO_DEVICE_TOKEN else []
+    sent_param = request.query_params.get("sent", "")
+    sent_count = int(sent_param) if sent_param.isdigit() else 0
     return templates.TemplateResponse(
         request=request,
         name="notifications.html",
         context={
             "cafes": cafes,
-            "has_demo_device": bool(settings.FCM_DEMO_DEVICE_TOKEN),
+            "has_demo_device": bool(demo_tokens),
+            "demo_device_count": len(demo_tokens),
             "cafe_id": cafe_id,
             "title": title,
             "body": body,
             "error": error,
-            "sent": request.query_params.get("sent") == "1",
+            "sent": sent_count > 0,
+            "sent_count": sent_count,
         },
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
@@ -66,8 +82,8 @@ async def send_notification(
     settings = get_settings()
     title, body = title.strip(), body.strip()
     configured_device = settings.FCM_DEMO_DEVICE_TOKEN
-    token = configured_device.get_secret_value() if configured_device else device_token.strip()
-    if not title or not body or not token or len(token) > 4096:
+    tokens = _parse_tokens(configured_device.get_secret_value() if configured_device else device_token)
+    if not title or not body or not tokens or any(len(t) > 4096 for t in tokens):
         return await _form(
             request, db, cafe_id=cafe_id, title=title, body=body,
             error="Isi judul, pesan, dan perangkat tujuan.", status_code=422,
@@ -84,17 +100,23 @@ async def send_notification(
             status_code=503,
         )
 
-    try:
-        await run_in_threadpool(
-            send_cafe_notification,
-            project_id=settings.FCM_PROJECT_ID, token=token, cafe_id=cafe_id,
-            title=title, body=body,
-            access_token=settings.FCM_ACCESS_TOKEN.get_secret_value()
-            if settings.FCM_ACCESS_TOKEN else None,
-        )
-    except PushDeliveryError as error:
+    access_token = settings.FCM_ACCESS_TOKEN.get_secret_value() if settings.FCM_ACCESS_TOKEN else None
+    sent_count = 0
+    last_error: str | None = None
+    for token in tokens:
+        try:
+            await run_in_threadpool(
+                send_cafe_notification,
+                project_id=settings.FCM_PROJECT_ID, token=token, cafe_id=cafe_id,
+                title=title, body=body,
+                access_token=access_token,
+            )
+            sent_count += 1
+        except PushDeliveryError as error:
+            last_error = str(error)
+    if sent_count == 0:
         return await _form(
             request, db, cafe_id=cafe_id, title=title, body=body,
-            error=str(error), status_code=502,
+            error=last_error or "Gagal mengirim notifikasi ke Firebase.", status_code=502,
         )
-    return RedirectResponse("/admin/notifications?sent=1", status_code=303)
+    return RedirectResponse(f"/admin/notifications?sent={sent_count}", status_code=303)

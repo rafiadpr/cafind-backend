@@ -31,6 +31,7 @@ class IngestReviewPayload(BaseModel):
     author_name: str
     rating: float = Field(..., ge=0.0, le=5.0)
     text: str = Field(..., min_length=1)
+    raw_text: str | None = Field(default=None, description="Original text when text was preprocessed before ingest")
     published_at: str = Field(
         ..., description="ISO 8601 date or relative label from the scraper, e.g. '5 tahun lalu'"
     )

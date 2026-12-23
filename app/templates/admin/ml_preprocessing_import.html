@@ -1,0 +1,8 @@
+<h3>Impor ke database selesai</h3>
+<p>{{ report.cafes }} kafe disimpan atau diperbarui. {{ report.inserted }} ulasan baru disimpan, {{ report.skipped }} duplikat dilewati, dan {{ report.invalid_dates }} ulasan dilewati karena tanggal publikasi tidak valid.</p>
+{% if export %}
+<p>CSV di <code>data/raw</code> diperbarui dari PostgreSQL dengan {{ export.cafes }} kafe dan {{ export.reviews }} ulasan.{% if export.backup %} Cadangan file lama tersimpan di <code>data/raw/.csv_backups</code>.{% endif %}</p>
+{% else %}
+<p role="alert">Data sudah masuk ke database. Pembaruan CSV di <code>data/raw</code> gagal. Klik Impor ke database lagi untuk mencoba ulang.</p>
+{% endif %}
+<a class="text-link" href="/admin/reviews">Lihat ulasan di database</a>

@@ -1,7 +1,8 @@
-"""Authenticated demonstration endpoints. All new jobs write only local files."""
+"""Authenticated ML dashboard endpoints and preprocessing import."""
 import csv
 import logging
 import os
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Literal
@@ -9,6 +10,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -18,14 +20,17 @@ from app.db.database import get_db
 from app.ml_paths import ML_DIR, create_absa_pipeline
 from app.services import cafe_service, ml_demo as data
 from app.services.ml_jobs import ROOT, JobBusy, MLJobs
+from app.services.preprocessing_import import import_payloads, read_payloads, refresh_raw_csv
 from app.services.review_pagination import pagination_context
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 scraping = MLJobs(ROOT / ".runtime/ml-scraping", ML_DIR / "scripts/scraper.py")
+preprocessing = MLJobs(ROOT / ".runtime/ml-preprocessing", ML_DIR / "scripts/preprocess.py")
 evaluation = MLJobs(ROOT / ".runtime/ml-evaluation", ML_DIR / "evaluation/compare_absa.py")
-JOBS = {"scraping": scraping, "evaluation": evaluation}
-SCRAPER_PYTHON = ML_DIR / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+JOBS = {"scraping": scraping, "preprocessing": preprocessing, "evaluation": evaluation}
+ML_VENV_PYTHON = ML_DIR / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+SCRAPER_PYTHON = ML_VENV_PYTHON if ML_VENV_PYTHON.is_file() else Path(sys.executable)
 
 EXAMPLES = {
     "Negasi": "WiFi tidak cepat, tetapi kopinya enak.",
@@ -48,13 +53,17 @@ def page(request, section, **context):
     })
 
 
-def start_job(request, job, arguments, label, run_id, *, fallback_python=None):
+def require_dashboard_request(request):
     if request.headers.get("x-cafind-request") != "dashboard":
         raise HTTPException(403, "Jalankan proses dari dashboard Cafind.")
+
+
+def start_job(request, job, arguments, label, run_id, *, fallback_python=None, metadata=None):
+    require_dashboard_request(request)
     try:
         settings = get_settings()
         state = job.start(1, label, "", "", settings.ML_PYTHON or fallback_python,
-                          runner_args=arguments, metadata={"run_id": run_id})
+                          runner_args=arguments, metadata={"run_id": run_id, **(metadata or {})})
     except JobBusy as error:
         raise HTTPException(409, str(error)) from error
     except ValueError as error:
@@ -122,17 +131,84 @@ def start_scraping(request: Request,
     )
 
 
+def preprocessing_source():
+    completed = scraping.latest_completed()
+    run_id = completed.get("metadata", {}).get("run_id")
+    if run_id:
+        return scraping.directory / "runs" / run_id, {
+            "label": "Hasil scraping", "query": completed.get("query"),
+            "finished_at": completed.get("finished_at"), "run_id": run_id,
+        }
+    return data.RAW, {"label": "Arsip data/raw"}
+
+
 @router.get("/preprocessing", response_class=HTMLResponse)
 def preprocessing_page(request: Request):
-    path = data.RAW / "reviews.csv"
+    job = preprocessing.snapshot()
+    directory, source = preprocessing_source()
+    path = directory / "reviews.csv"
     stats, error = None, None
     if path.is_file():
         try:
-            stats = data.preprocessing_stats(path, path.stat().st_mtime_ns)
-        except (OSError, ValueError, csv.Error, ImportError):
-            logger.exception("Cannot preview preprocessing CSV")
-            error = "Statistik CSV gagal dimuat. Periksa berkas ulasan dan repo ML."
-    return page(request, "preprocessing", stats=stats, error=error, examples=EXAMPLES)
+            stats = data.raw_review_stats(path, path.stat().st_mtime_ns)
+        except (OSError, ValueError, csv.Error):
+            logger.exception("Cannot read raw review statistics")
+            error = "Statistik CSV gagal dimuat. Periksa berkas ulasan mentah."
+    run_id = job.get("metadata", {}).get("run_id")
+    latest, result_error = None, None
+    if job["status"] == "completed" and run_id:
+        try:
+            latest = data.preprocessing_result(preprocessing.directory / "runs" / run_id)
+        except (OSError, ValueError, KeyError, csv.Error):
+            logger.exception("Cannot read preprocessing output")
+            result_error = "CSV hasil preprocessing gagal dibaca. Periksa folder hasil proses."
+    return page(request, "preprocessing", job=job, latest=latest, result_error=result_error,
+                result_source=job.get("metadata", {}).get("source"), source=source,
+                stats=stats, error=error, examples=EXAMPLES)
+
+
+@router.post("/preprocessing/start", status_code=202)
+def start_preprocessing(request: Request):
+    directory, source = preprocessing_source()
+    if not all((directory / name).is_file() for name in ("cafes.csv", "reviews.csv")):
+        raise HTTPException(409, "Sumber preprocessing memerlukan cafes.csv dan reviews.csv. Periksa hasil scraping atau arsip data/raw.")
+    run_id = uuid4().hex
+    output = preprocessing.directory / "runs" / run_id
+    return start_job(
+        request, preprocessing, ["--raw-dir", str(directory), "--output-dir", str(output)],
+        "Preprocessing CSV", run_id,
+        fallback_python=str(SCRAPER_PYTHON) if SCRAPER_PYTHON.is_file() else None,
+        metadata={"source": source},
+    )
+
+
+@router.post("/preprocessing/import", response_class=HTMLResponse)
+async def import_preprocessing(request: Request, run_id: Annotated[str, Form(pattern=r"^[a-f0-9]{32}$")],
+                               db: AsyncSession = Depends(get_db)):
+    require_dashboard_request(request)
+    job = await run_in_threadpool(preprocessing.snapshot)
+    if job["status"] != "completed" or run_id != job.get("metadata", {}).get("run_id"):
+        raise HTTPException(409, "Hasil preprocessing sudah berubah atau belum selesai. Muat ulang halaman.")
+    try:
+        payloads = await run_in_threadpool(read_payloads, preprocessing.directory / "runs" / run_id)
+    except (OSError, ValueError, csv.Error) as error:
+        logger.warning("Cannot import preprocessing CSV for run %s (%s)", run_id, type(error).__name__)
+        raise HTTPException(400, "CSV hasil preprocessing kosong atau berisi data yang tidak valid.") from error
+    try:
+        result = await import_payloads(db, payloads)
+        await db.commit()
+    except JobBusy as error:
+        raise HTTPException(409, str(error)) from error
+    except (SQLAlchemyError, OSError) as error:
+        logger.exception("Cannot save preprocessing import for run %s", run_id)
+        raise HTTPException(503, "Impor gagal. Periksa koneksi dan data kafe di database, lalu coba lagi.") from error
+    try:
+        export = await run_in_threadpool(refresh_raw_csv, data.RAW, get_settings().DATABASE_URL)
+    except Exception as error:
+        # Import has committed. Report the export failure independently.
+        logger.error("Cannot refresh raw CSV after import %s (%s)", run_id, type(error).__name__)
+        export = None
+    return page(request, "preprocessing_import", report=result, export=export)
 
 
 @router.get("/analysis", response_class=HTMLResponse)
@@ -201,7 +277,7 @@ async def search_demo(request: Request,
 def evaluation_sources():
     settings = get_settings()
     directory = Path(settings.ML_EVALUATION_DATA_DIR).expanduser() if settings.ML_EVALUATION_DATA_DIR else (
-        ML_DIR.parent / "pbl-sem-5_kel-2/docs/Milestone 2/Output"
+        ML_DIR / "data" / "labeled"
     )
     return directory.resolve()
 
@@ -233,7 +309,7 @@ def start_evaluation(request: Request):
 
 
 @router.get("/jobs/{kind}")
-def job_status(response: Response, kind: Literal["scraping", "evaluation"]):
+def job_status(response: Response, kind: Literal["scraping", "preprocessing", "evaluation"]):
     response.headers["Cache-Control"] = "no-store"
     return {"job": JOBS[kind].snapshot()}
 
